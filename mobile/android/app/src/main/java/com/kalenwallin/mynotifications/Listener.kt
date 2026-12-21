@@ -52,10 +52,14 @@ object Inbox {
     fun rows(sql:String, args:Array<String> = emptyArray()) = JSONArray().apply {
         db.rawQuery(sql,args).use { while(it.moveToNext()) put(JSONObject(it.getString(0))) }
     }
-    fun rules() = rows("SELECT data FROM rules WHERE json_extract(data,'$.deleted') IS NULL")
+    fun rules() = rows("SELECT data FROM rules WHERE json_extract(data,'$.deleted') IS NULL ORDER BY rowid ASC")
     fun count() = android.database.DatabaseUtils.queryNumEntries(db,"history")
     fun save(r:JSONObject) {
-        db.execSQL("INSERT OR REPLACE INTO rules VALUES(?,?,1)", arrayOf(r.getString("id"),r.toString()))
+        // Sync inserts rules in display order. Update in place so edits keep that order.
+        db.execSQL("""
+            INSERT INTO rules(id,data,pending) VALUES(?,?,1)
+            ON CONFLICT(id) DO UPDATE SET data=excluded.data, pending=1
+        """, arrayOf(r.getString("id"),r.toString()))
         refresh()
     }
     fun add(e:JSONObject, pending:Int) {
