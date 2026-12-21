@@ -175,8 +175,9 @@ function Dashboard() {
               <div className="badge">{(r.app || r.pkg || "?")[0].toUpperCase()}</div>
               <details>
                 <summary>
-                  <strong>{r.app || r.pkg}</strong> {r.activeKey && <strong> · Active</strong>}{" "}
-                  {r.matched ? " · Matched" : ""}
+                  <strong>{r.app || r.pkg}</strong>{" "}
+                  {r.activeKey && <strong className="active"> · Active</strong>}{" "}
+                  {r.matched && <strong className="matched"> · Matched</strong>}
                   <span>{new Date(r.time).toLocaleString()}</span>
                   <b>{r.title}</b>
                   <p>{r.body}</p>

@@ -1,15 +1,20 @@
 :root {
   color-scheme: light dark;
-  --paper: light-dark(#f4f7f6, #10191f);
-  --ink: light-dark(#17283b, #edf5f6);
-  --accent: light-dark(#007665, #6de1c7);
-  --muted: light-dark(#536879, #afc1cc);
-  --line: light-dark(#d7e1df, #38505a);
-  --soft: light-dark(#e1ece9, #203c3d);
-  --surface: light-dark(white, #1b2932);
-  --button: light-dark(#006253, #82e5ce);
-  --divider: light-dark(#e7edeb, #30434d);
-  --badge: light-dark(#daf1eb, #20403e);
+  /* Colors come from prism.svg: navy field, mint, sky and indigo layers. */
+  --paper: light-dark(#f3f7fc, #071222);
+  --glow: light-dark(#e3edf9, #122945);
+  --ink: light-dark(#122945, #eaf4ff);
+  --mint: light-dark(#007562, #5eecc9);
+  --sky: light-dark(#0b6690, #5cc8f0);
+  --indigo: light-dark(#3a50e0, #a0adff);
+  --muted: light-dark(#4d6480, #a3b8d0);
+  --line: light-dark(#d0dceb, #28415f);
+  --soft: light-dark(#dfeaf6, #1a3454);
+  --surface: light-dark(white, #0f2038);
+  --divider: light-dark(#e4ecf5, #1e3550);
+  --badge: light-dark(#e8ebff, #232f66);
+  --primary: linear-gradient(150deg, #84ffde, #00bfa3);
+  --on-primary: #071222;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -18,7 +23,7 @@
   color-scheme: light;
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--indigo);
   outline-offset: 2px;
 }
 ::placeholder {
@@ -26,7 +31,7 @@
   opacity: 1;
 }
 input {
-  accent-color: var(--accent);
+  accent-color: var(--mint);
 }
 .appearance {
   margin-left: auto;
@@ -43,7 +48,7 @@ input {
   padding-left: 38px;
   cursor: pointer;
   background: var(--soft);
-  color: var(--button);
+  color: var(--sky);
   font-size: 14px;
   font-weight: 600;
 }
@@ -51,7 +56,8 @@ input {
   box-sizing: border-box;
 }
 body {
-  background: var(--paper);
+  min-height: 100vh;
+  background: linear-gradient(145deg, var(--glow), var(--paper) 70%) fixed var(--paper);
   color: var(--ink);
   font: 15px/1.5 system-ui;
   margin: 0;
@@ -86,7 +92,13 @@ header {
 }
 svg,
 strong {
-  color: var(--accent);
+  color: var(--sky);
+}
+.active {
+  color: var(--mint);
+}
+.matched {
+  color: var(--indigo);
 }
 small,
 span {
@@ -116,7 +128,7 @@ summary {
 button {
   font-weight: 600;
   background: var(--soft);
-  color: var(--button);
+  color: var(--sky);
 }
 button:hover {
   filter: brightness(0.94);
@@ -125,11 +137,11 @@ button:disabled {
   opacity: 0.45;
 }
 .on {
-  background: var(--accent);
-  color: light-dark(white, #082b25);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 .on svg {
-  color: light-dark(white, #082b25);
+  color: var(--on-primary);
 }
 h1,
 h2,
@@ -175,7 +187,7 @@ details,
 }
 .badge {
   background: var(--badge);
-  color: var(--accent);
+  color: var(--indigo);
   padding: 9px;
   width: 42px;
   border-radius: 14px;
@@ -205,7 +217,7 @@ dialog {
   padding: 24px;
 }
 dialog::backdrop {
-  background: #10263677;
+  background: #071222aa;
 }
 form {
   display: grid;

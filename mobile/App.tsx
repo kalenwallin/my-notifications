@@ -18,26 +18,35 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 const api = NativeModules.Inbox;
+// Colors come from the Prism icon: navy field, mint, sky and indigo layers.
 const palettes = {
   light: {
-    ink: "#17283b",
-    teal: "#007665",
-    muted: "#536879",
-    paper: "#f4f7f6",
+    ink: "#122945",
+    mint: "#007562",
+    sky: "#0b6690",
+    indigo: "#3a50e0",
+    muted: "#4d6480",
+    paper: "#f3f7fc",
     surface: "#ffffff",
-    line: "#d7e1df",
-    soft: "#e1ece9",
-    onAccent: "#ffffff",
+    line: "#d0dceb",
+    soft: "#dfeaf6",
+    primary: "#35dcbb",
+    onPrimary: "#071222",
+    track: "#009681",
   },
   dark: {
-    ink: "#edf5f6",
-    teal: "#6de1c7",
-    muted: "#afc1cc",
-    paper: "#10191f",
-    surface: "#1b2932",
-    line: "#38505a",
-    soft: "#203c3d",
-    onAccent: "#082b25",
+    ink: "#eaf4ff",
+    mint: "#5eecc9",
+    sky: "#5cc8f0",
+    indigo: "#a0adff",
+    muted: "#a3b8d0",
+    paper: "#071222",
+    surface: "#0f2038",
+    line: "#28415f",
+    soft: "#1a3454",
+    primary: "#5eecc9",
+    onPrimary: "#071222",
+    track: "#00bfa3",
   },
 };
 const Theme = React.createContext(palettes.light);
@@ -45,7 +54,7 @@ type Mode = "system" | "light" | "dark";
 const modes: Mode[] = ["system", "light", "dark"];
 const row = { flexDirection: "row", alignItems: "center", gap: 8 } as const;
 function Button({ label, onPress, active = false }: any) {
-  const { teal, soft, onAccent } = React.useContext(Theme);
+  const { sky, soft, primary, onPrimary } = React.useContext(Theme);
   return (
     <Pressable
       onPress={onPress}
@@ -53,10 +62,10 @@ function Button({ label, onPress, active = false }: any) {
         paddingVertical: 11,
         paddingHorizontal: 13,
         borderRadius: 24,
-        backgroundColor: active ? teal : soft,
+        backgroundColor: active ? primary : soft,
       }}
     >
-      <Text style={{ fontWeight: "600", color: active ? onAccent : teal }}>{label}</Text>
+      <Text style={{ fontWeight: "600", color: active ? onPrimary : sky }}>{label}</Text>
     </Pressable>
   );
 }
@@ -65,7 +74,7 @@ function Screen() {
   const system = useColorScheme();
   const dark = (mode === "system" ? system : mode) === "dark";
   const palette = dark ? palettes.dark : palettes.light;
-  const { ink, muted, teal, paper, surface, line } = palette;
+  const { ink, muted, mint, sky, indigo, paper, surface, line, track } = palette;
   function chooseTheme() {
     Alert.alert(
       "Appearance",
@@ -159,7 +168,10 @@ function Screen() {
           <Button label="Sync" onPress={() => api.sync()} />
         </View>
         <Text style={{ color: muted, marginVertical: 10 }}>
-          {data.connected ? "● Listening" : "○ Paused"} · {data.status}
+          <Text style={{ color: data.connected ? mint : muted }}>
+            {data.connected ? "● Listening" : "○ Paused"}
+          </Text>{" "}
+          · {data.status}
         </Text>
         {data.connected === false && (
           <Button label="Enable notification access" onPress={() => api.access()} />
@@ -191,7 +203,7 @@ function Screen() {
               borderRadius: 22,
             }}
           >
-            <Text style={{ color: teal, fontSize: 24 }}>
+            <Text style={{ color: sky, fontSize: 24 }}>
               {mode === "system" ? "◐" : dark ? "☾" : "☀"}
             </Text>
           </Pressable>
@@ -249,21 +261,24 @@ function Screen() {
               style={{ backgroundColor: surface, borderRadius: 17, padding: 15, marginBottom: 9 }}
             >
               <View style={row}>
-                <Text style={{ color: teal, fontWeight: "700", flex: 1 }}>
+                <Text style={{ color: sky, fontWeight: "700", flex: 1 }}>
                   {rules ? r.name || r.pkg || "Any app" : r.app || r.pkg}
                 </Text>
                 {rules ? (
                   <Switch
-                    trackColor={{ false: line, true: teal }}
+                    trackColor={{ false: line, true: track }}
+                    thumbColor="#ffffff"
                     value={r.enabled}
                     onValueChange={(enabled) => toggleRule(r, enabled)}
                   />
                 ) : (
                   <Text style={{ color: muted, fontSize: 11 }}>
                     {r.activeKey && (
-                      <Text style={{ color: teal, fontWeight: "700" }}>● Active · </Text>
+                      <Text style={{ color: mint, fontWeight: "700" }}>● Active · </Text>
                     )}
-                    {r.matched ? "Matched · " : ""}
+                    {r.matched && (
+                      <Text style={{ color: indigo, fontWeight: "700" }}>Matched · </Text>
+                    )}
                     {new Date(r.time).toLocaleString()}
                   </Text>
                 )}
@@ -342,7 +357,7 @@ function Screen() {
                               justifyContent: "center",
                             }}
                           >
-                            <Text style={{ fontSize: 24, color: teal }}>×</Text>
+                            <Text style={{ fontSize: 24, color: sky }}>×</Text>
                           </Pressable>
                         </View>
                       ))}
@@ -364,7 +379,8 @@ function Screen() {
                 )}
                 <View style={row}>
                   <Switch
-                    trackColor={{ false: line, true: teal }}
+                    trackColor={{ false: line, true: track }}
+                    thumbColor="#ffffff"
                     value={!!draft.ongoing}
                     onValueChange={(ongoing) => edit({ ...draft, ongoing })}
                   />

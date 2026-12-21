@@ -1,3 +1,5 @@
 <resources>
-  <color name="splashscreen_background">#10191f</color>
+  <color name="splashscreen_background">#071222</color>
+  <color name="colorAccent">#5EECC9</color>
+  <color name="dialogBackground">#0F2038</color>
 </resources>
