@@ -35,9 +35,12 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        item.button?.image = NSImage(
-            systemSymbolName: "line.3.horizontal.decrease.circle",
-            accessibilityDescription: "MyNotifications")
+        // The logo keeps its colors. Its built-in margin leaves it about 18 points tall.
+        let logo = NSImage(named: "AppIcon")
+        logo?.size = NSSize(width: 22, height: 22)
+        logo?.isTemplate = false
+        logo?.accessibilityDescription = "MyNotifications"
+        item.button?.image = logo
         let menu = NSMenu()
         menu.addItem(status)
         menu.addItem(.separator())
@@ -167,8 +170,10 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
     }
 
     private func respond(_ action: String, _ id: String?) async {
-        if action == UNNotificationDefaultActionIdentifier { return openDashboard() }
-        guard action == UNNotificationDismissActionIdentifier, let id else { return }
+        // Clicking a notification dismisses it, the same as closing it.
+        guard [UNNotificationDefaultActionIdentifier, UNNotificationDismissActionIdentifier].contains(action),
+            let id
+        else { return }
         dismissed.append(id)
         // If the server is down the main loop retries.
         try? await sendDismissals()

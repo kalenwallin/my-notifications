@@ -17,7 +17,7 @@ Repeated posts with the same Android key and content share an entry while active
 
 ## Mac notifications
 
-MyNotifications.app sits in the menu bar and shows phone notifications in macOS once your rules have run, so filtered ones never appear. Dismissing or clearing one on the Mac dismisses it on the phone, and removing it on the phone removes it from the Mac. Clicking one opens the dashboard and leaves it on the phone. If the server or phone is unreachable, dismissals wait until it returns.
+MyNotifications.app sits in the menu bar and shows phone notifications in macOS once your rules have run, so filtered ones never appear. Clicking, closing or clearing one on the Mac dismisses it on the phone, and removing it on the phone removes it from the Mac. Open the dashboard from the menu bar icon. If the server or phone is unreachable, dismissals wait until it returns.
 
 Ongoing notifications such as media, downloads and calls in progress stay on the phone. So do group headers. Notifications from silent channels arrive without a sound. The app needs the server below.
 

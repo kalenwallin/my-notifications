@@ -136,11 +136,12 @@ object Inbox {
     private fun watchDismissals() {
         var done=JSONArray()
         while(true) try {
-            val listener=Listener.live
-            if(listener==null) { Thread.sleep(5000); continue }
+            if(Listener.live==null) { Thread.sleep(1000); continue }
             // The Mac answers within 50 seconds even when there is nothing to dismiss.
             val ids=post("/dismissals",JSONObject().put("done",done),65000).getJSONArray("ids")
             done=JSONArray()
+            // Android may have reconnected the listener during the wait. Unconfirmed IDs are sent again.
+            val listener=Listener.live ?: continue
             for(i in 0 until ids.length()) {
                 listener.dismiss(ids.getString(i))
                 done.put(ids.getString(i))
@@ -212,7 +213,10 @@ class Listener: NotificationListenerService() {
             Inbox.refresh()
         }
     }
-    override fun onListenerDisconnected() { live=null; Inbox.connected=false }
+    override fun onListenerDisconnected() {
+        // A late disconnect must not hide a newer connection.
+        if(live===this) { live=null; Inbox.connected=false }
+    }
 
     /** Removes a notification that was dismissed on the Mac. A newer message under its key stays. */
     fun dismiss(id:String) {

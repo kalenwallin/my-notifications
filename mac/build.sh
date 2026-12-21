@@ -12,6 +12,8 @@ swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" main.swift -o "
 identity=${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')}
 codesign --force --options runtime --sign "${identity:--}" "$app"
 pkill -x MyNotifications || true
+# Opening the new copy fails while the old one is still quitting.
+while pgrep -xq MyNotifications; do sleep 0.2; done
 rm -rf /Applications/MyNotifications.app
 cp -R "$app" /Applications/
 open /Applications/MyNotifications.app
