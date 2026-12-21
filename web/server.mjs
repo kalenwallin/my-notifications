@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import start from "./dist/server/server.js";
 const pair = JSON.parse(readFileSync(dir + "/pair.json"));
 let lastSync = 0;
-const count = () => db.prepare("SELECT count(*) AS n FROM events").get().n;
+const count = () => db.prepare("SELECT count(*) AS n FROM history").get().n;
 function serve(host, port, mobile) {
   const origin = "http://" + host + ":" + port;
   createServer(async (req, res) => {
@@ -54,9 +54,9 @@ function serve(host, port, mobile) {
         } else {
           const rows = db
             .prepare(
-              "SELECT data FROM events WHERE instr(lower(data),lower(?))>0 AND (?=0 OR json_extract(data,'$.matched') IS NOT NULL) ORDER BY time DESC LIMIT 100 OFFSET ?",
+              "SELECT data FROM history WHERE instr(lower(data),lower(?))>0 AND (?=0 OR json_extract(data,'$.matched') IS NOT NULL) AND (?=0 OR json_extract(data,'$.activeKey') IS NOT NULL) ORDER BY (json_extract(data,'$.activeKey') IS NOT NULL) DESC,time DESC,id LIMIT 100 OFFSET ?",
             )
-            .all(input.q || "", +!!input.filtered, input.offset || 0);
+            .all(input.q || "", +!!input.filtered, +!!input.activeOnly, input.offset || 0);
           res.end(
             JSON.stringify({
               rules: rules(),

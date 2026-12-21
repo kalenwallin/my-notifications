@@ -26,4 +26,42 @@ test("sync retries, toggles, rollback and deletion", async (t) => {
   assert.equal(rules()[0].enabled, false);
   update({ changes: [{ id: "r", deleted: true }] });
   assert.deepEqual(rules(), []);
+
+  const current = { id: "session", activeKey: "test", time: 200, title: "Charging" };
+  update({ events: [current] });
+  const before = db.prepare("select rowid from events where id='session'").get();
+  update({ events: [{ ...current, title: "Charging 80%" }] });
+  update({ events: [{ ...current, activeKey: undefined, ended: 300 }] });
+  const after = db.prepare("select rowid,data from events where id='session'").get();
+  assert.equal(after.rowid, before.rowid);
+  assert.equal(JSON.parse(after.data).activeKey, undefined);
+  assert.equal(JSON.parse(after.data).ended, 300);
+
+  const charge = { pkg: "com.android.systemui", channel: "CHR" };
+  update({
+    events: [
+      { ...charge, id: "tick1", time: 500 },
+      { ...charge, id: "tick2", time: 1000 },
+      { ...charge, id: "fb-original", time: 1500 },
+      { ...charge, id: "separate", time: 200000 },
+    ],
+  });
+  assert.deepEqual(
+    db
+      .prepare("select id from history where time>=500 order by time")
+      .all()
+      .map((r) => r.id),
+    ["tick2", "fb-original", "separate"],
+  );
+  assert.equal(db.prepare("select count(*) n from events where time>=500").get().n, 4);
+  update({
+    events: [{ ...charge, id: "live", time: 201000, tracked: true, activeKey: "battery" }],
+  });
+  assert.deepEqual(
+    db
+      .prepare("select id from history where time>=200000")
+      .all()
+      .map((r) => r.id),
+    ["live"],
+  );
 });

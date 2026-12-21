@@ -9,6 +9,12 @@ Filter Android notifications on your phone and search your history on a Mac. Cre
 - The TanStack Start dashboard and Node server use a local SQLite database. The dashboard listens on http://127.0.0.1:3017. The sync endpoint listens on the Mac's Tailscale IPv4 address at port 3018 and checks the phone's Tailscale IP and a bearer token. Tailscale provides transport encryption.
 - While Android keeps the process running, the phone polls about every 30 seconds. Pending phone changes take precedence on reconnect. Use Sync for an immediate refresh. Device sleep and battery restrictions can delay updates.
 
+## Active notifications
+
+History pins active notifications first. Select **Active** to see only the latest known notification shade contents. The Mac shows the last synced state. When the listener reconnects, it reconciles the Android snapshot without replaying dismissal rules. Removed notifications remain searchable in history.
+
+Repeated posts with the same Android key and content share an entry while active. Changed messages retain their own history. Samsung charging countdowns update in place. For older builds without notification keys, the list groups consecutive unmatched Samsung charging updates within two minutes of each other. Original rows and FilterBox imports remain intact.
+
 ## Set up one phone and one Mac
 
 Use Node 24, npm, Android SDK 36, JDK 17, ADB and Tailscale on both devices. Run from the project root.

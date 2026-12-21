@@ -19,6 +19,7 @@ function Dashboard() {
     [q, search] = useState(""),
     [offset, page] = useState(0),
     [filtered, filter] = useState(false),
+    [activeOnly, setActiveOnly] = useState(false),
     [draft, edit] = useState<any>(),
     [error, fail] = useState(false);
   const [theme, setTheme] = useState("system");
@@ -33,7 +34,7 @@ function Dashboard() {
       const res = await fetch("/api", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q, offset, filtered, changes }),
+        body: JSON.stringify({ q, offset, filtered, activeOnly, changes }),
       });
       if (!res.ok) throw Error();
       const result = await res.json();
@@ -50,7 +51,7 @@ function Dashboard() {
     load();
     const timer = setInterval(() => load(), 5000);
     return () => clearInterval(timer);
-  }, [q, offset, filtered]);
+  }, [q, offset, filtered, activeOnly]);
   function create(pkg = "") {
     edit({ id: crypto.randomUUID(), pkg, name: "", enabled: true, words: [], mode: "any" });
   }
@@ -134,13 +135,24 @@ function Dashboard() {
         </label>
         {!rules && (
           <button
+            className={activeOnly ? "on" : ""}
+            onClick={() => {
+              setActiveOnly(!activeOnly);
+              page(0);
+            }}
+          >
+            Active
+          </button>
+        )}
+        {!rules && (
+          <button
             className={filtered ? "on" : ""}
             onClick={() => {
               filter(!filtered);
               page(0);
             }}
           >
-            Matched only
+            Matched
           </button>
         )}
       </section>
@@ -165,7 +177,8 @@ function Dashboard() {
               <div className="badge">{(r.app || r.pkg || "?")[0].toUpperCase()}</div>
               <details>
                 <summary>
-                  <strong>{r.app || r.pkg}</strong> {r.matched ? " · Matched" : ""}
+                  <strong>{r.app || r.pkg}</strong> {r.activeKey && <strong> · Active</strong>}{" "}
+                  {r.matched ? " · Matched" : ""}
                   <span>{new Date(r.time).toLocaleString()}</span>
                   <b>{r.title}</b>
                   <p>{r.body}</p>

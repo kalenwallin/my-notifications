@@ -93,23 +93,24 @@ function Screen() {
     [rules, tab] = useState(false),
     [q, search] = useState(""),
     [filtered, filter] = useState(false),
+    [activeOnly, setActiveOnly] = useState(false),
     [offset, page] = useState(0),
     [draft, edit] = useState<any>(null);
   useEffect(() => {
     let live = true;
     const load = () =>
-      api.load(q, filtered, offset).then((s: string) => live && set(JSON.parse(s)));
+      api.load(q, filtered, activeOnly, offset).then((s: string) => live && set(JSON.parse(s)));
     load();
     const timer = setInterval(load, 3000);
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [q, filtered, offset]);
+  }, [q, filtered, activeOnly, offset]);
   function save(r: any) {
     api.save(JSON.stringify(r));
     edit(null);
-    api.load(q, filtered, offset).then((s: string) => set(JSON.parse(s)));
+    api.load(q, filtered, activeOnly, offset).then((s: string) => set(JSON.parse(s)));
   }
   function create(pkg = "") {
     edit({ pkg, id: "phone-" + Date.now(), name: "", words: [], mode: "any", enabled: true });
@@ -176,6 +177,16 @@ function Screen() {
               page(0);
             }}
           />
+          {!rules && (
+            <Button
+              label="Active"
+              active={activeOnly}
+              onPress={() => {
+                setActiveOnly(!activeOnly);
+                page(0);
+              }}
+            />
+          )}
           {rules ? (
             <Button active label="+ Rule" onPress={() => create()} />
           ) : (
@@ -190,7 +201,7 @@ function Screen() {
           )}
         </View>
         <FlatList
-          key={String(rules) + offset + q + filtered}
+          key={String(rules) + offset + q + filtered + activeOnly}
           data={list}
           keyExtractor={(r) => r.id}
           ListEmptyComponent={<Text style={{ color: muted }}>No results</Text>}
@@ -219,6 +230,9 @@ function Screen() {
                   />
                 ) : (
                   <Text style={{ color: muted, fontSize: 11 }}>
+                    {r.activeKey && (
+                      <Text style={{ color: teal, fontWeight: "700" }}>● Active · </Text>
+                    )}
                     {r.matched ? "Matched · " : ""}
                     {new Date(r.time).toLocaleString()}
                   </Text>

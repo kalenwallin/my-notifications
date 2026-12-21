@@ -32,6 +32,20 @@ object Inbox {
         db.execSQL("CREATE TABLE IF NOT EXISTS rules(id TEXT PRIMARY KEY,data TEXT,pending INTEGER)")
         db.execSQL("CREATE TABLE IF NOT EXISTS state(cursor INTEGER)")
         db.execSQL("INSERT INTO state SELECT 0 WHERE NOT EXISTS(SELECT 1 FROM state)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS activeKey ON events(json_extract(data,'$.activeKey'))")
+        // Older builds recorded every Samsung charging tick. Keep the raw rows for export.
+        db.execSQL("DROP VIEW IF EXISTS history")
+        db.execSQL("""CREATE VIEW history AS
+ SELECT * FROM events WHERE id NOT IN (
+   SELECT id FROM (
+     SELECT id,time,json_extract(data,'$.tracked') AS tracked,
+            lead(time) OVER (ORDER BY time,json_extract(data,'$.tracked'),id) AS nextTime
+     FROM events WHERE id NOT LIKE 'fb-%'
+       AND json_extract(data,'$.pkg')='com.android.systemui'
+       AND json_extract(data,'$.channel')='CHR'
+       AND json_extract(data,'$.matched') IS NULL
+   ) WHERE tracked IS NULL AND nextTime-time <= 120000
+ )""")
         worker.scheduleWithFixedDelay({ sync() },0,30,TimeUnit.SECONDS)
     }
 
@@ -39,7 +53,7 @@ object Inbox {
         db.rawQuery(sql,args).use { while(it.moveToNext()) put(JSONObject(it.getString(0))) }
     }
     fun rules() = rows("SELECT data FROM rules WHERE json_extract(data,'$.deleted') IS NULL")
-    fun count() = android.database.DatabaseUtils.queryNumEntries(db,"events")
+    fun count() = android.database.DatabaseUtils.queryNumEntries(db,"history")
     fun save(r:JSONObject) {
         db.execSQL("INSERT OR REPLACE INTO rules VALUES(?,?,1)", arrayOf(r.getString("id"),r.toString()))
         refresh()
@@ -47,6 +61,28 @@ object Inbox {
     fun add(e:JSONObject, pending:Int) {
         db.execSQL("INSERT OR IGNORE INTO events VALUES(?,?,?,?)",arrayOf(e.getString("id"),e.getLong("time"),e.toString(),pending))
     }
+    fun current(key:String): JSONObject? =
+        rows("SELECT data FROM events WHERE json_extract(data,'$.activeKey')=?",arrayOf(key)).optJSONObject(0)
+
+    fun store(event:JSONObject) {
+        db.execSQL("INSERT OR REPLACE INTO events VALUES(?,?,?,1)",
+            arrayOf(event.getString("id"),event.getLong("time"),event.toString()))
+    }
+
+    fun archive(event:JSONObject) {
+        event.remove("activeKey")
+        event.put("ended",System.currentTimeMillis())
+        store(event)
+    }
+
+    fun reconcile(keys:Set<String>) {
+        val active=rows("SELECT data FROM events WHERE json_extract(data,'$.activeKey') IS NOT NULL")
+        for(i in 0 until active.length()) {
+            val event=active.getJSONObject(i)
+            if(event.getString("activeKey") !in keys) archive(event)
+        }
+    }
+
     fun refresh() { worker.execute { sync() } }
     private fun sync() {
         try {
@@ -66,7 +102,7 @@ object Inbox {
                 val result=JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                 db.beginTransaction()
                 try {
-                    for(i in 0 until events.length()) db.execSQL("UPDATE events SET pending=0 WHERE id=?",arrayOf(events.getJSONObject(i).getString("id")))
+                    for(i in 0 until events.length()) db.execSQL("UPDATE events SET pending=0 WHERE id=? AND data=?",arrayOf(events.getJSONObject(i).getString("id"),events.getJSONObject(i).toString()))
                     for(i in 0 until changes.length()) db.execSQL("DELETE FROM rules WHERE pending=1 AND data=?",arrayOf(changes.getJSONObject(i).toString()))
                     db.execSQL("DELETE FROM rules WHERE pending=0")
                     val rules=result.getJSONArray("rules")
@@ -92,9 +128,20 @@ class Listener: NotificationListenerService() {
     override fun onListenerConnected() {
         Inbox.init(this)
         Inbox.connected=true
+        // A reconnect reports current state, not a new post. Never replay dismissal actions.
+        activeNotifications?.let { snapshot ->
+            Inbox.reconcile(snapshot.map { it.key }.toSet())
+            snapshot.forEach { record(it, false) }
+            Inbox.refresh()
+        }
     }
     override fun onListenerDisconnected() { Inbox.connected=false }
-    override fun onNotificationPosted(s:StatusBarNotification) {
+    override fun onNotificationRemoved(s:StatusBarNotification) {
+        Inbox.current(s.key)?.let { Inbox.archive(it) }
+    }
+    override fun onNotificationPosted(s:StatusBarNotification) = record(s,true)
+
+    private fun record(s:StatusBarNotification, applyRules:Boolean) {
         val n=s.notification
         val pkg=s.packageName
         val fields=mapOf("android.title" to n.extras.getCharSequence("android.title")?.toString().orEmpty(),
@@ -107,6 +154,24 @@ class Listener: NotificationListenerService() {
             .put("pkg",pkg).put("app",app).put("title",fields["android.title"])
             .put("body",fields["android.bigText"].orEmpty().ifBlank { fields["android.text"].orEmpty() })
             .put("channel",n.channelId)
+        event.put("activeKey",s.key).put("tracked",true)
+        val previous=Inbox.current(s.key)
+        if (previous != null) {
+            val unchanged=listOf("title","body","channel").all { previous.optString(it)==event.optString(it) }
+            val charging=pkg=="com.android.systemui" && s.tag=="charging_state"
+            // Retain distinct messages even when the app reuses its notification ID.
+            if (unchanged || charging) {
+                event.put("id",previous.getString("id")).put("time",previous.getLong("time"))
+                if(previous.has("matched")) event.put("matched",previous.getString("matched"))
+                if(unchanged && !applyRules) return
+            } else Inbox.archive(previous)
+        }
+        if (applyRules) applyFilters(s,event,text,fields)
+        if (previous==null || previous.toString()!=event.toString()) Inbox.store(event)
+    }
+
+    private fun applyFilters(s:StatusBarNotification,event:JSONObject,text:String,fields:Map<String,String>) {
+        val pkg=s.packageName
         val rules=Inbox.rules()
         for(i in 0 until rules.length()) {
             val r=rules.getJSONObject(i)
@@ -133,7 +198,6 @@ class Listener: NotificationListenerService() {
                 break
             }
         }
-        Inbox.add(event,1)
     }
 }
 
@@ -148,8 +212,15 @@ class InboxModule(val c:ReactApplicationContext):ReactContextBaseJavaModule(c) {
     @ReactMethod fun access() { c.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     @ReactMethod fun sync() { Inbox.refresh() }
     @ReactMethod fun save(data:String) { Inbox.save(JSONObject(data)) }
-    @ReactMethod fun load(q:String,filtered:Boolean,offset:Int,p:Promise) {
-        val events=Inbox.rows("SELECT data FROM events WHERE instr(lower(data),lower(?))>0 AND (?='0' OR json_extract(data,'$.matched') IS NOT NULL) ORDER BY time DESC LIMIT 60 OFFSET ?",arrayOf(q,if(filtered)"1" else "0",offset.toString()))
+    @ReactMethod fun load(q:String,filtered:Boolean,activeOnly:Boolean,offset:Int,p:Promise) {
+        val events=Inbox.rows("""
+            SELECT data FROM history
+            WHERE instr(lower(data),lower(?))>0
+              AND (?='0' OR json_extract(data,'$.matched') IS NOT NULL)
+              AND (?='0' OR json_extract(data,'$.activeKey') IS NOT NULL)
+            ORDER BY (json_extract(data,'$.activeKey') IS NOT NULL) DESC,time DESC,id
+            LIMIT 60 OFFSET ?
+        """,arrayOf(q,if(filtered)"1" else "0",if(activeOnly)"1" else "0",offset.toString()))
         p.resolve(JSONObject().put("events",events).put("rules",Inbox.rules()).put("status",Inbox.status).put("connected",Inbox.connected).put("total",Inbox.count()).toString())
     }
 }
