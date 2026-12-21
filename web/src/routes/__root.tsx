@@ -9,8 +9,13 @@ export const Route = createRootRoute({
     ],
   }),
   component: () => (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try {document.documentElement.dataset.theme=localStorage.getItem("appearance") || "system"} catch {}`,
+          }}
+        />
         <HeadContent />
       </head>
       <body>

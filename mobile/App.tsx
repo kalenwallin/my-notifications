@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import {
   NativeModules,
+  Appearance,
+  useColorScheme,
   View,
   Text,
   Pressable,
@@ -13,22 +15,35 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-const api = NativeModules.Inbox,
-  ink = "#17283b",
-  teal = "#007665",
-  muted = "#536879",
-  paper = "#f4f7f6";
-const row = { flexDirection: "row", alignItems: "center", gap: 8 } as const;
-const field = {
-  backgroundColor: "white",
-  borderRadius: 14,
-  padding: 14,
-  fontSize: 16,
-  color: ink,
-  borderWidth: 1,
-  borderColor: "#d7e1df",
+const api = NativeModules.Inbox;
+const palettes = {
+  light: {
+    ink: "#17283b",
+    teal: "#007665",
+    muted: "#536879",
+    paper: "#f4f7f6",
+    surface: "#ffffff",
+    line: "#d7e1df",
+    soft: "#e1ece9",
+    onAccent: "#ffffff",
+  },
+  dark: {
+    ink: "#edf5f6",
+    teal: "#6de1c7",
+    muted: "#afc1cc",
+    paper: "#10191f",
+    surface: "#1b2932",
+    line: "#38505a",
+    soft: "#203c3d",
+    onAccent: "#082b25",
+  },
 };
+const Theme = React.createContext(palettes.light);
+type Mode = "system" | "light" | "dark";
+const modes: Mode[] = ["system", "light", "dark"];
+const row = { flexDirection: "row", alignItems: "center", gap: 8 } as const;
 function Button({ label, onPress, active = false }: any) {
+  const { teal, soft, onAccent } = React.useContext(Theme);
   return (
     <Pressable
       onPress={onPress}
@@ -36,14 +51,44 @@ function Button({ label, onPress, active = false }: any) {
         paddingVertical: 11,
         paddingHorizontal: 13,
         borderRadius: 24,
-        backgroundColor: active ? teal : "#e1ece9",
+        backgroundColor: active ? teal : soft,
       }}
     >
-      <Text style={{ fontWeight: "600", color: active ? "white" : teal }}>{label}</Text>
+      <Text style={{ fontWeight: "600", color: active ? onAccent : teal }}>{label}</Text>
     </Pressable>
   );
 }
 function Screen() {
+  const [mode, setMode] = useState<Mode>(api.theme ?? "system");
+  const system = useColorScheme();
+  const dark = (mode === "system" ? system : mode) === "dark";
+  const palette = dark ? palettes.dark : palettes.light;
+  const { ink, muted, teal, paper, surface, line } = palette;
+  function chooseTheme() {
+    Alert.alert(
+      "Appearance",
+      undefined,
+      modes.map((value) => ({
+        text: (mode === value ? "✓ " : "") + value[0].toUpperCase() + value.slice(1),
+        onPress: () => {
+          api.saveTheme(value);
+          Appearance.setColorScheme(value === "system" ? "unspecified" : value);
+          setMode(value);
+        },
+      })),
+      { cancelable: true },
+    );
+  }
+  const field = {
+    backgroundColor: surface,
+    borderRadius: 14,
+    padding: 14,
+    fontSize: 16,
+    color: ink,
+    borderWidth: 1,
+    borderColor: line,
+  };
+
   const [data, set] = useState<any>({ events: [], rules: [] }),
     [rules, tab] = useState(false),
     [q, search] = useState(""),
@@ -73,195 +118,220 @@ function Screen() {
     ? data.rules.filter((r: any) => JSON.stringify(r).toLowerCase().includes(q.toLowerCase()))
     : data.events;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: paper, paddingHorizontal: 16 }}>
-      <StatusBar barStyle="dark-content" />
-      <View style={[row, { marginTop: 14 }]}>
-        <Text style={{ fontSize: 26, fontWeight: "800", letterSpacing: -1, color: ink, flex: 1 }}>
-          MyNotifications
+    <Theme.Provider value={palette}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: paper, paddingHorizontal: 16 }}>
+        <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
+        <View style={[row, { marginTop: 14 }]}>
+          <Text style={{ fontSize: 26, fontWeight: "800", letterSpacing: -1, color: ink, flex: 1 }}>
+            MyNotifications
+          </Text>
+          <Button label="Sync" onPress={() => api.sync()} />
+        </View>
+        <Text style={{ color: muted, marginVertical: 10 }}>
+          {data.connected ? "● Listening" : "○ Paused"} · {data.status}
         </Text>
-        <Button label="Sync" onPress={() => api.sync()} />
-      </View>
-      <Text style={{ color: muted, marginVertical: 10 }}>
-        {data.connected ? "● Listening" : "○ Paused"} · {data.status}
-      </Text>
-      {data.connected === false && (
-        <Button label="Enable notification access" onPress={() => api.access()} />
-      )}
-      <View style={[row, { marginVertical: 12 }]}>
-        {["History", "Rules"].map((s, i) => (
-          <Button
-            key={s}
-            active={rules === !!i}
-            label={s + " " + (i ? data.rules.length : (data.total ?? 0))}
-            onPress={() => {
-              tab(!!i);
-              page(0);
-              search("");
-            }}
-          />
-        ))}
-      </View>
-      <View style={[row, { marginBottom: 12 }]}>
-        <TextInput
-          style={[field, { flex: 1 }]}
-          placeholder="Search"
-          placeholderTextColor={muted}
-          value={q}
-          onChangeText={(s) => {
-            search(s);
-            page(0);
-          }}
-        />
-        {rules ? (
-          <Button active label="+ Rule" onPress={() => create()} />
-        ) : (
-          <Button
-            label="Matched"
-            active={filtered}
-            onPress={() => {
-              filter(!filtered);
-              page(0);
-            }}
-          />
+        {data.connected === false && (
+          <Button label="Enable notification access" onPress={() => api.access()} />
         )}
-      </View>
-      <FlatList
-        key={String(rules) + offset + q + filtered}
-        data={list}
-        keyExtractor={(r) => r.id}
-        ListEmptyComponent={<Text style={{ color: muted }}>No results</Text>}
-        renderItem={({ item: r }) => (
+        <View style={[row, { marginVertical: 12 }]}>
+          {["History", "Rules"].map((s, i) => (
+            <Button
+              key={s}
+              active={rules === !!i}
+              label={s + " " + (i ? data.rules.length : (data.total ?? 0))}
+              onPress={() => {
+                tab(!!i);
+                page(0);
+                search("");
+              }}
+            />
+          ))}
           <Pressable
-            onPress={() =>
-              rules
-                ? edit({ ...r, text: r.words.join("\n") })
-                : Alert.alert(
-                    r.title,
-                    [r.body, r.pkg, r.channel, r.reason].filter(Boolean).join("\n\n"),
-                    [{ text: "Close" }, { text: "Create rule", onPress: () => create(r.pkg) }],
-                  )
-            }
-            style={{ backgroundColor: "white", borderRadius: 17, padding: 15, marginBottom: 9 }}
+            accessibilityRole="button"
+            accessibilityLabel={"Appearance, " + mode}
+            onPress={chooseTheme}
+            style={{
+              marginLeft: "auto",
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: palette.soft,
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+            }}
           >
-            <View style={row}>
-              <Text style={{ color: teal, fontWeight: "700", flex: 1 }}>
-                {rules ? r.name || r.pkg || "Any app" : r.app || r.pkg}
-              </Text>
-              {rules ? (
-                <Switch value={r.enabled} onValueChange={(enabled) => save({ ...r, enabled })} />
-              ) : (
-                <Text style={{ color: muted, fontSize: 11 }}>
-                  {r.matched ? "Matched · " : ""}
-                  {new Date(r.time).toLocaleString()}
-                </Text>
-              )}
-            </View>
-            <Text style={{ fontWeight: "600", color: ink, marginVertical: 4 }}>
-              {rules ? r.pkg : r.title}
-            </Text>
-            <Text numberOfLines={3} style={{ color: muted, lineHeight: 20 }}>
-              {rules ? "Dismiss · " + r.mode + "  " + r.words.join(" · ") : r.body}
+            <Text style={{ color: teal, fontSize: 24 }}>
+              {mode === "system" ? "◐" : dark ? "☾" : "☀"}
             </Text>
           </Pressable>
-        )}
-      />
-      {!rules && (offset > 0 || list.length === 60) && (
-        <View style={[row, { justifyContent: "space-between", paddingVertical: 5 }]}>
-          {offset > 0 && <Button label="Newer" onPress={() => page(offset - 60)} />}
-          {list.length === 60 && <Button label="Older" onPress={() => page(offset + 60)} />}
         </View>
-      )}
-      <Modal visible={!!draft} onRequestClose={() => edit(null)}>
-        {draft && (
-          <SafeAreaView style={{ flex: 1, backgroundColor: paper }}>
-            <ScrollView
-              contentContainerStyle={{ gap: 16, padding: 20 }}
-              keyboardShouldPersistTaps="handled"
-            >
-              <Text style={{ fontSize: 26, fontWeight: "700", color: ink }}>
-                Dismiss notification
-              </Text>
-              {["name", "pkg"].map((k) => (
-                <TextInput
-                  key={k}
-                  autoCapitalize="none"
-                  style={field}
-                  placeholderTextColor={muted}
-                  placeholder={k === "name" ? "Rule name" : "Package name (blank for all apps)"}
-                  value={draft[k]}
-                  onChangeText={(v) => edit({ ...draft, [k]: v })}
-                />
-              ))}
-              {draft.mode === "advanced" ? (
-                <Text style={{ color: ink }}>{JSON.stringify(draft.advanced, null, 2)}</Text>
-              ) : (
-                <>
-                  <Text style={{ color: muted }}>Match text</Text>
-                  <View style={[row, { flexWrap: "wrap" }]}>
-                    {["any", "all", "none", "app"].map((mode) => (
-                      <Button
-                        key={mode}
-                        label={mode === "app" ? "Entire app" : mode}
-                        active={mode === draft.mode}
-                        onPress={() => edit({ ...draft, mode })}
-                      />
-                    ))}
-                  </View>
-                  {draft.mode !== "app" && (
-                    <TextInput
-                      multiline
-                      style={field}
-                      placeholder="One phrase per line"
-                      placeholderTextColor={muted}
-                      value={draft.text || ""}
-                      onChangeText={(text) => edit({ ...draft, text })}
-                    />
-                  )}
-                </>
-              )}
-              <View style={row}>
-                <Switch
-                  value={!!draft.ongoing}
-                  onValueChange={(ongoing) => edit({ ...draft, ongoing })}
-                />
-                <Text style={{ color: ink }}>Snooze ongoing for 24 hours</Text>
-              </View>
-              <View style={row}>
-                <Button label="Cancel" onPress={() => edit(null)} />
-                <Button
-                  label="Save"
-                  active
-                  onPress={() => {
-                    const { text = "", ...r } = draft;
-                    r.pkg = r.pkg.trim();
-                    r.words = text
-                      .split("\n")
-                      .map((x: string) => x.trim())
-                      .filter(Boolean);
-                    if (
-                      r.mode === "app" || r.mode === "advanced"
-                        ? !r.pkg
-                        : !r.words.length || (!r.pkg && r.mode === "none")
+        <View style={[row, { marginBottom: 12 }]}>
+          <TextInput
+            style={[field, { flex: 1 }]}
+            placeholder="Search"
+            placeholderTextColor={muted}
+            value={q}
+            onChangeText={(s) => {
+              search(s);
+              page(0);
+            }}
+          />
+          {rules ? (
+            <Button active label="+ Rule" onPress={() => create()} />
+          ) : (
+            <Button
+              label="Matched"
+              active={filtered}
+              onPress={() => {
+                filter(!filtered);
+                page(0);
+              }}
+            />
+          )}
+        </View>
+        <FlatList
+          key={String(rules) + offset + q + filtered}
+          data={list}
+          keyExtractor={(r) => r.id}
+          ListEmptyComponent={<Text style={{ color: muted }}>No results</Text>}
+          renderItem={({ item: r }) => (
+            <Pressable
+              onPress={() =>
+                rules
+                  ? edit({ ...r, text: r.words.join("\n") })
+                  : Alert.alert(
+                      r.title,
+                      [r.body, r.pkg, r.channel, r.reason].filter(Boolean).join("\n\n"),
+                      [{ text: "Close" }, { text: "Create rule", onPress: () => create(r.pkg) }],
                     )
-                      return Alert.alert("Specify the app or required phrases");
-                    save(r);
-                  }}
-                />
-                <Button
-                  label="Delete"
-                  onPress={() =>
-                    Alert.alert("Delete rule?", undefined, [
-                      { text: "Cancel" },
-                      { text: "Delete", onPress: () => save({ id: draft.id, deleted: true }) },
-                    ])
-                  }
-                />
+              }
+              style={{ backgroundColor: surface, borderRadius: 17, padding: 15, marginBottom: 9 }}
+            >
+              <View style={row}>
+                <Text style={{ color: teal, fontWeight: "700", flex: 1 }}>
+                  {rules ? r.name || r.pkg || "Any app" : r.app || r.pkg}
+                </Text>
+                {rules ? (
+                  <Switch
+                    trackColor={{ false: line, true: teal }}
+                    value={r.enabled}
+                    onValueChange={(enabled) => save({ ...r, enabled })}
+                  />
+                ) : (
+                  <Text style={{ color: muted, fontSize: 11 }}>
+                    {r.matched ? "Matched · " : ""}
+                    {new Date(r.time).toLocaleString()}
+                  </Text>
+                )}
               </View>
-            </ScrollView>
-          </SafeAreaView>
+              <Text style={{ fontWeight: "600", color: ink, marginVertical: 4 }}>
+                {rules ? r.pkg : r.title}
+              </Text>
+              <Text numberOfLines={3} style={{ color: muted, lineHeight: 20 }}>
+                {rules ? "Dismiss · " + r.mode + "  " + r.words.join(" · ") : r.body}
+              </Text>
+            </Pressable>
+          )}
+        />
+        {!rules && (offset > 0 || list.length === 60) && (
+          <View style={[row, { justifyContent: "space-between", paddingVertical: 5 }]}>
+            {offset > 0 && <Button label="Newer" onPress={() => page(offset - 60)} />}
+            {list.length === 60 && <Button label="Older" onPress={() => page(offset + 60)} />}
+          </View>
         )}
-      </Modal>
-    </SafeAreaView>
+        <Modal visible={!!draft} onRequestClose={() => edit(null)}>
+          {draft && (
+            <SafeAreaView style={{ flex: 1, backgroundColor: paper }}>
+              <ScrollView
+                contentContainerStyle={{ gap: 16, padding: 20 }}
+                keyboardShouldPersistTaps="handled"
+              >
+                <Text style={{ fontSize: 26, fontWeight: "700", color: ink }}>
+                  Dismiss notification
+                </Text>
+                {["name", "pkg"].map((k) => (
+                  <TextInput
+                    key={k}
+                    autoCapitalize="none"
+                    style={field}
+                    placeholderTextColor={muted}
+                    placeholder={k === "name" ? "Rule name" : "Package name (blank for all apps)"}
+                    value={draft[k]}
+                    onChangeText={(v) => edit({ ...draft, [k]: v })}
+                  />
+                ))}
+                {draft.mode === "advanced" ? (
+                  <Text style={{ color: ink }}>{JSON.stringify(draft.advanced, null, 2)}</Text>
+                ) : (
+                  <>
+                    <Text style={{ color: muted }}>Match text</Text>
+                    <View style={[row, { flexWrap: "wrap" }]}>
+                      {["any", "all", "none", "app"].map((mode) => (
+                        <Button
+                          key={mode}
+                          label={mode === "app" ? "Entire app" : mode}
+                          active={mode === draft.mode}
+                          onPress={() => edit({ ...draft, mode })}
+                        />
+                      ))}
+                    </View>
+                    {draft.mode !== "app" && (
+                      <TextInput
+                        multiline
+                        style={field}
+                        placeholder="One phrase per line"
+                        placeholderTextColor={muted}
+                        value={draft.text || ""}
+                        onChangeText={(text) => edit({ ...draft, text })}
+                      />
+                    )}
+                  </>
+                )}
+                <View style={row}>
+                  <Switch
+                    trackColor={{ false: line, true: teal }}
+                    value={!!draft.ongoing}
+                    onValueChange={(ongoing) => edit({ ...draft, ongoing })}
+                  />
+                  <Text style={{ color: ink }}>Snooze ongoing for 24 hours</Text>
+                </View>
+                <View style={row}>
+                  <Button label="Cancel" onPress={() => edit(null)} />
+                  <Button
+                    label="Save"
+                    active
+                    onPress={() => {
+                      const { text = "", ...r } = draft;
+                      r.pkg = r.pkg.trim();
+                      r.words = text
+                        .split("\n")
+                        .map((x: string) => x.trim())
+                        .filter(Boolean);
+                      if (
+                        r.mode === "app" || r.mode === "advanced"
+                          ? !r.pkg
+                          : !r.words.length || (!r.pkg && r.mode === "none")
+                      )
+                        return Alert.alert("Specify the app or required phrases");
+                      save(r);
+                    }}
+                  />
+                  <Button
+                    label="Delete"
+                    onPress={() =>
+                      Alert.alert("Delete rule?", undefined, [
+                        { text: "Cancel" },
+                        { text: "Delete", onPress: () => save({ id: draft.id, deleted: true }) },
+                      ])
+                    }
+                  />
+                </View>
+              </ScrollView>
+            </SafeAreaView>
+          )}
+        </Modal>
+      </SafeAreaView>
+    </Theme.Provider>
   );
 }
 export default function App() {

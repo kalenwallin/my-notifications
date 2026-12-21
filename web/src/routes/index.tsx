@@ -1,6 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, useRef } from "react";
-import { Funnel, Plus, Search, History, ListFilter, Smartphone, X } from "lucide-react";
+import {
+  Monitor,
+  Moon,
+  Sun,
+  Funnel,
+  Plus,
+  Search,
+  History,
+  ListFilter,
+  Smartphone,
+  X,
+} from "lucide-react";
 export const Route = createFileRoute("/")({ component: Dashboard });
 function Dashboard() {
   const [data, set] = useState<any>({ rules: [], events: [] }),
@@ -10,6 +21,11 @@ function Dashboard() {
     [filtered, filter] = useState(false),
     [draft, edit] = useState<any>(),
     [error, fail] = useState(false);
+  const [theme, setTheme] = useState("system");
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme || "system");
+  }, []);
+  const Icon = theme === "system" ? Monitor : theme === "dark" ? Moon : Sun;
   const seq = useRef(0);
   async function load(changes: any[] = []) {
     const id = ++seq.current;
@@ -69,6 +85,27 @@ function Dashboard() {
             {label}
           </button>
         ))}
+        <div className="appearance">
+          <Icon size={18} aria-hidden="true" />
+          <select
+            aria-label="Appearance"
+            value={theme}
+            onChange={(e) => {
+              const value = e.target.value;
+              setTheme(value);
+              document.documentElement.dataset.theme = value;
+              try {
+                localStorage.setItem("appearance", value);
+              } catch {
+                /* Storage may be disabled. */
+              }
+            }}
+          >
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
       </nav>
       <section>
         <div>

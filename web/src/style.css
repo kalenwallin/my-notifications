@@ -1,9 +1,58 @@
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f4f7f6, #10191f);
+  --ink: light-dark(#17283b, #edf5f6);
+  --accent: light-dark(#007665, #6de1c7);
+  --muted: light-dark(#536879, #afc1cc);
+  --line: light-dark(#d7e1df, #38505a);
+  --soft: light-dark(#e1ece9, #203c3d);
+  --surface: light-dark(white, #1b2932);
+  --button: light-dark(#006253, #82e5ce);
+  --divider: light-dark(#e7edeb, #30434d);
+  --badge: light-dark(#daf1eb, #20403e);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+input {
+  accent-color: var(--accent);
+}
+.appearance {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.appearance svg {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+}
+.appearance select {
+  padding-left: 38px;
+  cursor: pointer;
+  background: var(--soft);
+  color: var(--button);
+  font-size: 14px;
+  font-weight: 600;
+}
 * {
   box-sizing: border-box;
 }
 body {
-  background: #f4f7f6;
-  color: #17283b;
+  background: var(--paper);
+  color: var(--ink);
   font: 15px/1.5 system-ui;
   margin: 0;
 }
@@ -30,19 +79,19 @@ section {
   margin: 24px 0;
 }
 header {
-  border-bottom: 1px solid #d7e1df;
+  border-bottom: 1px solid var(--line);
   padding-bottom: 23px;
   font-size: 21px;
   flex-wrap: wrap;
 }
 svg,
 strong {
-  color: #007665;
+  color: var(--accent);
 }
 small,
 span {
   font-size: 13px;
-  color: #536879;
+  color: var(--muted);
 }
 span {
   display: block;
@@ -54,7 +103,7 @@ select,
 textarea {
   font: inherit;
   border: none;
-  background: white;
+  background: var(--surface);
   color: inherit;
   border-radius: 12px;
   padding: 11px 15px;
@@ -66,8 +115,8 @@ summary {
 }
 button {
   font-weight: 600;
-  background: #e1ece9;
-  color: #006253;
+  background: var(--soft);
+  color: var(--button);
 }
 button:hover {
   filter: brightness(0.94);
@@ -76,11 +125,11 @@ button:disabled {
   opacity: 0.45;
 }
 .on {
-  background: #007665;
-  color: white;
+  background: var(--accent);
+  color: light-dark(white, #082b25);
 }
 .on svg {
-  color: white;
+  color: light-dark(white, #082b25);
 }
 h1,
 h2,
@@ -93,9 +142,9 @@ h1 {
 label,
 article,
 dialog {
-  background: white;
+  background: var(--surface);
   border-radius: 18px;
-  border: 1px solid #d7e1df;
+  border: 1px solid var(--line);
 }
 label {
   padding: 3px 14px;
@@ -122,11 +171,11 @@ details,
   overflow-wrap: anywhere;
 }
 .item + .item {
-  border-top: 1px solid #e7edeb;
+  border-top: 1px solid var(--divider);
 }
 .badge {
-  background: #daf1eb;
-  color: #007665;
+  background: var(--badge);
+  color: var(--accent);
   padding: 9px;
   width: 42px;
   border-radius: 14px;
@@ -167,7 +216,7 @@ form section {
   margin: 6px 0;
 }
 form :is(input, select, textarea) {
-  background: #f4f7f6;
+  background: var(--paper);
 }
 pre {
   overflow: auto;

@@ -140,6 +140,11 @@ class Listener: NotificationListenerService() {
 class InboxModule(val c:ReactApplicationContext):ReactContextBaseJavaModule(c) {
     init { Inbox.init(c) }
     override fun getName()="Inbox"
+    private val appearance = c.getSharedPreferences("appearance", 0)
+    override fun getConstants(): Map<String, Any> = mapOf("theme" to (appearance.getString("mode", "system") ?: "system"))
+    @ReactMethod fun saveTheme(mode: String) {
+        appearance.edit().putString("mode", mode).apply()
+    }
     @ReactMethod fun access() { c.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     @ReactMethod fun sync() { Inbox.refresh() }
     @ReactMethod fun save(data:String) { Inbox.save(JSONObject(data)) }

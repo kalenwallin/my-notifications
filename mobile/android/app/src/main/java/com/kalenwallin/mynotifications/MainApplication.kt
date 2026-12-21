@@ -1,6 +1,7 @@
 package com.kalenwallin.mynotifications
 
 import android.app.Application
+import androidx.appcompat.app.AppCompatDelegate
 import android.content.res.Configuration
 
 import com.facebook.react.PackageList
@@ -29,6 +30,11 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    AppCompatDelegate.setDefaultNightMode(when (getSharedPreferences("appearance", 0).getString("mode","system")) {
+      "dark" -> AppCompatDelegate.MODE_NIGHT_YES
+      "light" -> AppCompatDelegate.MODE_NIGHT_NO
+      else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+    })
     DefaultNewArchitectureEntryPoint.releaseLevel = try {
       ReleaseLevel.valueOf(BuildConfig.REACT_NATIVE_RELEASE_LEVEL.uppercase())
     } catch (e: IllegalArgumentException) {
