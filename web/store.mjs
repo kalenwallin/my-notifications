@@ -11,6 +11,11 @@ export const db = new DatabaseSync(dir + "/data.sqlite");
 db.exec(
   "CREATE TABLE IF NOT EXISTS rules(id TEXT PRIMARY KEY,data TEXT);CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,time INTEGER,data TEXT); CREATE INDEX IF NOT EXISTS recent ON events(time DESC)",
 );
+db.exec(
+  "CREATE INDEX IF NOT EXISTS active ON events(time) WHERE json_extract(data,'$.activeKey') IS NOT NULL",
+);
+// Notifications dismissed on the Mac. sent means the phone confirmed it handled the request.
+db.exec("CREATE TABLE IF NOT EXISTS dismissals(id TEXT PRIMARY KEY,sent INTEGER DEFAULT 0)");
 db.exec(`CREATE TEMP VIEW history AS
  SELECT * FROM events WHERE id NOT IN (
    SELECT id FROM (
@@ -34,6 +39,24 @@ const remove = db.prepare("DELETE FROM rules WHERE id=?");
 const add = db.prepare(
   "INSERT INTO events VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET time=excluded.time,data=excluded.data WHERE events.data<>excluded.data",
 );
+const activeIds = "SELECT id FROM events WHERE json_extract(data,'$.activeKey') IS NOT NULL";
+const listAlerts = db.prepare(
+  `SELECT data FROM events WHERE json_extract(data,'$.activeKey') IS NOT NULL
+   AND json_extract(data,'$.alert') AND json_extract(data,'$.matched') IS NULL
+   AND id NOT IN (SELECT id FROM dismissals) ORDER BY time`,
+);
+// Everything the Mac should currently show: unfiltered, still on the phone and not dismissed here.
+export const alerts = () => listAlerts.all().map((x) => JSON.parse(x.data));
+const addDismissal = db.prepare(
+  `INSERT OR IGNORE INTO dismissals(id) SELECT id FROM (${activeIds}) WHERE id=?`,
+);
+export const dismiss = (id) => addDismissal.run(id).changes > 0;
+const listDismissals = db.prepare("SELECT id FROM dismissals WHERE sent=0");
+export const pendingDismissals = () => listDismissals.all().map((x) => x.id);
+const markSent = db.prepare("UPDATE dismissals SET sent=1 WHERE id=?");
+export const confirmDismissals = (ids) => ids.forEach((id) => markSent.run(id));
+// Keep each dismissal until the phone reports the removal, so the alert cannot reappear meanwhile.
+const pruneDismissals = db.prepare(`DELETE FROM dismissals WHERE id NOT IN (${activeIds})`);
 export function update({ changes = [], events = [], images = [] }) {
   // Save files first so the dashboard never lists an event before its images.
   for (const { id, data } of images) {
@@ -53,6 +76,7 @@ export function update({ changes = [], events = [], images = [] }) {
       }
     }
     for (const e of events) add.run(e.id, e.time, JSON.stringify(e));
+    if (events.length) pruneDismissals.run();
     db.exec("COMMIT");
   } catch (e) {
     db.exec("ROLLBACK");

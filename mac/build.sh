@@ -1,0 +1,17 @@
+#!/bin/sh
+# Builds MyNotifications.app and installs it in /Applications.
+set -e
+cd "$(dirname "$0")"
+app=dist/MyNotifications.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp Info.plist "$app/Contents/"
+cp AppIcon.icns "$app/Contents/Resources/"
+swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" main.swift -o "$app/Contents/MacOS/MyNotifications"
+# A stable identity keeps notification permission across rebuilds. "-" signs ad hoc.
+identity=${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')}
+codesign --force --options runtime --sign "${identity:--}" "$app"
+pkill -x MyNotifications || true
+rm -rf /Applications/MyNotifications.app
+cp -R "$app" /Applications/
+open /Applications/MyNotifications.app

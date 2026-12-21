@@ -8,7 +8,17 @@ test("sync retries, toggles, rollback and deletion", async (t) => {
   const temp = mkdtempSync(join(tmpdir(), "notifications-"));
   process.env.HOME = temp;
   mkdirSync(join(temp, ".my-notifications"));
-  const { update, rules, db, dir, imagePath } = await import("./store.mjs");
+  const {
+    update,
+    rules,
+    db,
+    dir,
+    imagePath,
+    alerts,
+    dismiss,
+    pendingDismissals,
+    confirmDismissals,
+  } = await import("./store.mjs");
   assert.equal(dir, join(temp, ".my-notifications"));
   t.after(() => {
     db.close();
@@ -73,4 +83,29 @@ test("sync retries, toggles, rollback and deletion", async (t) => {
       .map((r) => r.id),
     ["live"],
   );
+
+  const ids = () => alerts().map((e) => e.id);
+  const alert = { id: "a1", activeKey: "chat", time: 300000, alert: true };
+  update({
+    events: [
+      alert,
+      { ...alert, id: "filtered", activeKey: "spam", matched: "r" },
+      { ...alert, id: "quiet", activeKey: "music", alert: undefined },
+      { ...alert, id: "gone", activeKey: undefined, ended: 1 },
+    ],
+  });
+  assert.deepEqual(ids(), ["a1"]);
+  assert.equal(dismiss("gone"), false);
+  assert.equal(dismiss("missing"), false);
+  assert.equal(dismiss("a1"), true);
+  assert.equal(dismiss("a1"), false);
+  assert.deepEqual(ids(), []);
+  assert.deepEqual(pendingDismissals(), ["a1"]);
+  // A newer message under the same key still alerts. Confirming never revives the old one.
+  update({ events: [{ ...alert, id: "a2" }] });
+  confirmDismissals(["a1"]);
+  assert.deepEqual(pendingDismissals(), []);
+  assert.deepEqual(ids(), ["a2"]);
+  update({ events: [{ ...alert, activeKey: undefined, ended: 2 }] });
+  assert.equal(db.prepare("select count(*) n from dismissals").get().n, 0);
 });

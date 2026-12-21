@@ -1,12 +1,52 @@
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
-import { rules, update, dir, db, imagePath } from "./store.mjs";
+import {
+  rules,
+  update,
+  dir,
+  db,
+  imagePath,
+  alerts,
+  dismiss,
+  pendingDismissals,
+  confirmDismissals,
+} from "./store.mjs";
+import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 import start from "./dist/server/server.js";
 const pair = JSON.parse(readFileSync(dir + "/pair.json"));
 let lastSync = 0;
 const count = () => db.prepare("SELECT count(*) AS n FROM history").get().n;
+// The Mac app and the phone each keep one request open so changes arrive immediately.
+const signals = new EventEmitter().setMaxListeners(0);
+let version = Date.now();
+function alertsChanged() {
+  version++;
+  signals.emit("alerts");
+}
+const HOLD = 50000;
+const wait = (name, res) =>
+  new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signals.off(name, done);
+      res.off("close", done);
+      resolve();
+    };
+    const timer = setTimeout(done, HOLD);
+    signals.on(name, done);
+    res.on("close", done);
+  });
+async function readJson(req) {
+  let body = "";
+  req.setEncoding("utf8");
+  for await (const part of req) {
+    body += part;
+    if (body.length > 16000000) throw Error();
+  }
+  return JSON.parse(body);
+}
 function serve(host, port, mobile) {
   const origin = "http://" + host + ":" + port;
   const hosts = [host + ":" + port];
@@ -25,19 +65,32 @@ function serve(host, port, mobile) {
       }
       const url = new URL(req.url, origin);
       res.setHeader("Cache-Control", "no-store");
-      if (
-        url.pathname === "/api" &&
-        req.method === "POST" &&
-        req.headers["content-type"] === "application/json"
-      ) {
-        let body = "";
-        req.setEncoding("utf8");
-        for await (const part of req) {
-          body += part;
-          if (body.length > 16000000) throw Error();
+      const post = req.method === "POST" && req.headers["content-type"] === "application/json";
+      if (post && mobile && url.pathname === "/dismissals") {
+        confirmDismissals((await readJson(req)).done ?? []);
+        if (!pendingDismissals().length) await wait("dismissals", res);
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ ids: pendingDismissals() }));
+        return;
+      }
+      if (post && !mobile && url.pathname === "/alerts") {
+        if ((await readJson(req)).version === version) await wait("alerts", res);
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ version, lastSync, alerts: alerts() }));
+        return;
+      }
+      if (post && !mobile && url.pathname === "/dismiss") {
+        if (dismiss((await readJson(req)).id)) {
+          signals.emit("dismissals");
+          alertsChanged();
         }
-        const input = JSON.parse(body);
+        res.writeHead(204).end();
+        return;
+      }
+      if (post && url.pathname === "/api") {
+        const input = await readJson(req);
         update(input);
+        if (input.events?.length) alertsChanged();
         res.setHeader("Content-Type", "application/json");
         if (mobile) {
           lastSync = Date.now();

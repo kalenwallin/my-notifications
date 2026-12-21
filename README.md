@@ -7,13 +7,31 @@ Filter Android notifications on your phone and search your history on a Mac. Cre
 - The Expo app uses an Android NotificationListenerService and SQLite. Filtering continues offline. This requires a native build, so Expo Go cannot run it.
 - Choose an entire app, any phrase, all phrases or none of the phrases. Start from a history entry to fill in its Android package and use the title and message as separate editable phrases. Remove either phrase with ×. A new rule matches any phrase by default. Normal notifications are dismissed after posting and may still make a sound. Opted-in ongoing notifications are snoozed for 24 hours where Android allows it.
 - The TanStack Start dashboard and Node server use a local SQLite database. The dashboard listens on http://127.0.0.1:3019. The sync endpoint listens on the Mac's Tailscale IPv4 address at port 3018 and checks the phone's Tailscale IP and a bearer token. Tailscale provides transport encryption.
-- While Android keeps the process running, the phone polls about every 30 seconds. Pending phone changes take precedence on reconnect. Use Sync for an immediate refresh. Device sleep and battery restrictions can delay updates.
+- While Android keeps the process running, the phone polls about every 30 seconds. New alerts and removals sync immediately. Pending phone changes take precedence on reconnect. Use Sync for an immediate refresh. Device sleep and battery restrictions can delay updates.
 
 ## Active notifications
 
 History pins active notifications first. Select **Active** to see only the latest known notification shade contents. The Mac shows the last synced state. When the listener reconnects, it reconciles the Android snapshot without replaying dismissal rules. Removed notifications remain searchable in history.
 
 Repeated posts with the same Android key and content share an entry while active. Changed messages retain their own history. Samsung charging countdowns update in place. For older builds without notification keys, the list groups consecutive unmatched Samsung charging updates within two minutes of each other. Original rows and FilterBox imports remain intact.
+
+## Mac notifications
+
+MyNotifications.app sits in the menu bar and shows phone notifications in macOS once your rules have run, so filtered ones never appear. Dismissing or clearing one on the Mac dismisses it on the phone, and removing it on the phone removes it from the Mac. Clicking one opens the dashboard and leaves it on the phone. If the server or phone is unreachable, dismissals wait until it returns.
+
+Ongoing notifications such as media, downloads and calls in progress stay on the phone. So do group headers. Notifications from silent channels arrive without a sound. The app needs the server below.
+
+```sh
+mac/build.sh
+```
+
+This needs Xcode. It installs to /Applications, opens at login and asks for notification permission on first launch. It signs with your Apple Development certificate if there is one. For notifications that stay on screen until dismissed, choose the persistent alert style in its notification settings.
+
+Exempt the Android app from battery optimization so alerts arrive while the phone sleeps. Use its battery settings, or run the following.
+
+```sh
+adb shell dumpsys deviceidle whitelist +com.kalenwallin.mynotifications
+```
 
 ## Icons and images
 

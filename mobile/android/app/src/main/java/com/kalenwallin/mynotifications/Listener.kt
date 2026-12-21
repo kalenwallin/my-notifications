@@ -6,6 +6,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.provider.Settings
 import android.util.Base64
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
 import com.facebook.react.*
@@ -17,6 +18,7 @@ import java.net.*
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 object Inbox {
     private lateinit var db: SQLiteDatabase
@@ -53,6 +55,7 @@ object Inbox {
    ) WHERE tracked IS NULL AND nextTime-time <= 120000
  )""")
         worker.scheduleWithFixedDelay({ sync() },0,30,TimeUnit.SECONDS)
+        Thread({ watchDismissals() },"dismissals").apply { isDaemon=true }.start()
     }
 
     fun rows(sql:String, args:Array<String> = emptyArray()) = JSONArray().apply {
@@ -73,6 +76,8 @@ object Inbox {
     }
     fun current(key:String): JSONObject? =
         rows("SELECT data FROM events WHERE json_extract(data,'$.activeKey')=?",arrayOf(key)).optJSONObject(0)
+
+    fun event(id:String): JSONObject? = rows("SELECT data FROM events WHERE id=?",arrayOf(id)).optJSONObject(0)
 
     fun store(event:JSONObject) {
         db.execSQL("INSERT OR REPLACE INTO events VALUES(?,?,?,1)",
@@ -110,7 +115,41 @@ object Inbox {
         buildList { while(it.moveToNext()) add(it.getString(0) to it.getLong(1)) }
     }
 
-    fun refresh() { worker.execute { sync() } }
+    private val queued = AtomicBoolean()
+    fun refresh() {
+        if(queued.compareAndSet(false,true)) worker.execute { queued.set(false); sync() }
+    }
+
+    private fun post(path:String, input:JSONObject, timeout:Int):JSONObject {
+        val conn=URL("http://"+config.getString("host")+":3018"+path).openConnection() as HttpURLConnection
+        conn.connectTimeout=5000
+        conn.readTimeout=timeout
+        conn.instanceFollowRedirects=false
+        conn.setRequestProperty("Authorization","Bearer "+config.getString("key"))
+        conn.setRequestProperty("Content-Type","application/json")
+        conn.doOutput=true
+        conn.outputStream.use { it.write(input.toString().toByteArray()) }
+        return JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+    }
+
+    /** Keeps a request open to the Mac, which answers when a notification is dismissed there. */
+    private fun watchDismissals() {
+        var done=JSONArray()
+        while(true) try {
+            val listener=Listener.live
+            if(listener==null) { Thread.sleep(5000); continue }
+            // The Mac answers within 50 seconds even when there is nothing to dismiss.
+            val ids=post("/dismissals",JSONObject().put("done",done),65000).getJSONArray("ids")
+            done=JSONArray()
+            for(i in 0 until ids.length()) {
+                listener.dismiss(ids.getString(i))
+                done.put(ids.getString(i))
+            }
+        } catch(e:Exception) {
+            android.util.Log.w("MyNotifications","Dismissals: "+e.javaClass.simpleName)
+            Thread.sleep(15000)
+        }
+    }
     private fun sync() {
         try {
             do {
@@ -124,15 +163,7 @@ object Inbox {
                     files.put(JSONObject().put("id",id).put("data",Base64.encodeToString(File(this.images,id).readBytes(),Base64.NO_WRAP)))
                 }
                 val input=JSONObject().put("cursor",cursor).put("changes",changes).put("events",events).put("images",files)
-                val conn=URL("http://"+config.getString("host")+":3018/api").openConnection() as HttpURLConnection
-                conn.connectTimeout=5000
-                conn.readTimeout=15000
-                conn.instanceFollowRedirects=false
-                conn.setRequestProperty("Authorization","Bearer "+config.getString("key"))
-                conn.setRequestProperty("Content-Type","application/json")
-                conn.doOutput=true
-                conn.outputStream.use { it.write(input.toString().toByteArray()) }
-                val result=JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                val result=post("/api",input,15000)
                 // Older servers ignore images. Keep them queued until one confirms.
                 val imagesSaved=result.optBoolean("imagesSaved")
                 db.beginTransaction()
@@ -162,11 +193,16 @@ object Inbox {
 
 class Listener: NotificationListenerService() {
     // Image work stays off the main thread. One thread keeps posts and removals in order.
-    private companion object { val worker = Executors.newSingleThreadExecutor() }
+    companion object {
+        private val worker = Executors.newSingleThreadExecutor()
+        @Volatile var live: Listener? = null
+            private set
+    }
 
     override fun onListenerConnected() {
         Inbox.init(this)
         Inbox.connected=true
+        live=this
         // A reconnect reports current state, not a new post. Never replay dismissal actions.
         val snapshot=activeNotifications ?: return
         worker.execute {
@@ -176,9 +212,24 @@ class Listener: NotificationListenerService() {
             Inbox.refresh()
         }
     }
-    override fun onListenerDisconnected() { Inbox.connected=false }
+    override fun onListenerDisconnected() { live=null; Inbox.connected=false }
+
+    /** Removes a notification that was dismissed on the Mac. A newer message under its key stays. */
+    fun dismiss(id:String) {
+        val key=Inbox.event(id)?.optString("activeKey").orEmpty()
+        val active=activeNotifications.orEmpty()
+        val target=active.find { it.key==key } ?: return
+        cancelNotification(key)
+        // Android keeps an app's group header after its last child is removed this way.
+        val rest=active.filter { it.groupKey==target.groupKey && it.key!=key }
+        if(rest.all { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 })
+            rest.forEach { cancelNotification(it.key) }
+    }
     override fun onNotificationRemoved(s:StatusBarNotification) {
-        worker.execute { Inbox.current(s.key)?.let { Inbox.archive(it) } }
+        worker.execute { Inbox.current(s.key)?.let {
+            Inbox.archive(it)
+            if(it.has("alert")) Inbox.refresh()
+        } }
     }
     override fun onNotificationPosted(s:StatusBarNotification) { worker.execute { record(s,true) } }
 
@@ -207,6 +258,8 @@ class Listener: NotificationListenerService() {
             if (unchanged || charging) {
                 event.put("id",previous.getString("id")).put("time",previous.getLong("time"))
                 if(previous.has("matched")) event.put("matched",previous.getString("matched"))
+                // An app refreshing the same content is not a new alert.
+                for(k in listOf("alert","silent")) if(previous.has(k)) event.put(k,true)
                 for(k in listOf("avatar","image"))
                     if(!event.has(k) && previous.has(k)) event.put(k,previous.getString(k))
                 if(unchanged && !applyRules) {
@@ -215,8 +268,28 @@ class Listener: NotificationListenerService() {
                 }
             } else Inbox.archive(previous)
         }
-        if (applyRules) applyFilters(s,event,text,fields)
+        if (applyRules) {
+            applyFilters(s,event,text,fields)
+            if(event.getString("id")!=previous?.getString("id") && alerts(s)) {
+                event.put("alert",true)
+                if(silent(s)) event.put("silent",true)
+            }
+            if(event.has("matched")) event.remove("alert")
+        }
         if (previous==null || !same(previous,event)) Inbox.store(event)
+        // Tell the Mac now if its alerts change. Everything else waits for the next poll.
+        if (event.has("alert") || previous?.has("alert")==true) Inbox.refresh()
+    }
+
+    /** Whether the Mac should show this. Progress, media, calls in progress and group headers stay on the phone. */
+    private fun alerts(s:StatusBarNotification):Boolean {
+        val skip=Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_LOCAL_ONLY or Notification.FLAG_GROUP_SUMMARY
+        return s.isClearable && s.notification.flags and skip == 0
+    }
+
+    private fun silent(s:StatusBarNotification):Boolean {
+        val ranking=Ranking()
+        return currentRanking.getRanking(s.key,ranking) && ranking.importance<NotificationManager.IMPORTANCE_DEFAULT
     }
 
     private fun same(a:JSONObject,b:JSONObject) =
