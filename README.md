@@ -15,6 +15,10 @@ History pins active notifications first. Select **Active** to see only the lates
 
 Repeated posts with the same Android key and content share an entry while active. Changed messages retain their own history. Samsung charging countdowns update in place. For older builds without notification keys, the list groups consecutive unmatched Samsung charging updates within two minutes of each other. Original rows and FilterBox imports remain intact.
 
+## Icons and images
+
+History shows each app's icon plus the avatar, album art or picture attached to a notification. The phone copies images when a notification arrives because Android removes them with it. App icons also apply to older entries while the app remains installed. Older pictures cannot be recovered. Copies are WebP files of at most 1024 pixels, kept in app-private storage on Android and in ~/.my-notifications/images on the Mac.
+
 ## Set up one phone and one Mac
 
 Use Node 24, npm, Android SDK 36, JDK 17, ADB and Tailscale on both devices. Run from the project root.

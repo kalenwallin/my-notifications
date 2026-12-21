@@ -194,6 +194,40 @@ details,
   text-align: center;
   font-weight: bold;
 }
+.badge.icon {
+  background: none;
+  padding: 0;
+}
+.badge,
+.avatar {
+  flex: none;
+}
+.badge img {
+  display: block;
+  width: 42px;
+  height: 42px;
+}
+.avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.picture {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: 160px;
+  margin-top: 10px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+details[open] .picture {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 70vh;
+}
 summary {
   list-style: none;
 }
@@ -240,8 +274,8 @@ pre {
   summary span {
     float: none;
   }
-  .badge {
-    display: none;
+  .item {
+    gap: 12px;
   }
   button {
     font-size: 13px;

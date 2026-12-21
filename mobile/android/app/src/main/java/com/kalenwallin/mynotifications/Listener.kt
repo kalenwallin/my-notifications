@@ -5,12 +5,14 @@ import android.database.sqlite.SQLiteDatabase
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.provider.Settings
+import android.util.Base64
 import android.app.NotificationManager
 import android.content.Intent
 import com.facebook.react.*
 import com.facebook.react.bridge.*
 import com.facebook.react.uimanager.ViewManager
 import org.json.*
+import java.io.File
 import java.net.*
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -19,6 +21,7 @@ import java.util.concurrent.TimeUnit
 object Inbox {
     private lateinit var db: SQLiteDatabase
     private lateinit var config: JSONObject
+    lateinit var images: File
     private val worker = Executors.newSingleThreadScheduledExecutor()
     @Volatile var status = "Waiting for Mac"
     @Volatile var connected = false
@@ -31,6 +34,9 @@ object Inbox {
         db.execSQL("CREATE INDEX IF NOT EXISTS recent ON events(time DESC)")
         db.execSQL("CREATE TABLE IF NOT EXISTS rules(id TEXT PRIMARY KEY,data TEXT,pending INTEGER)")
         db.execSQL("CREATE TABLE IF NOT EXISTS state(cursor INTEGER)")
+        // Image bytes live in files. pending holds a version so a replacement during sync is still sent.
+        db.execSQL("CREATE TABLE IF NOT EXISTS images(id TEXT PRIMARY KEY,pending INTEGER)")
+        images=File(c.filesDir,"images").apply { mkdirs() }
         db.execSQL("INSERT INTO state SELECT 0 WHERE NOT EXISTS(SELECT 1 FROM state)")
         db.execSQL("CREATE INDEX IF NOT EXISTS activeKey ON events(json_extract(data,'$.activeKey'))")
         // Older builds recorded every Samsung charging tick. Keep the raw rows for export.
@@ -87,6 +93,23 @@ object Inbox {
         }
     }
 
+    fun saveImage(id:String, bytes:ByteArray) {
+        val file=File(images,id)
+        if(file.exists() && file.readBytes().contentEquals(bytes)) return
+        val temp=File(images,id+".tmp")
+        temp.writeBytes(bytes)
+        check(temp.renameTo(file))
+        db.execSQL("INSERT OR REPLACE INTO images VALUES(?,?)",arrayOf<Any>(id,System.nanoTime() or 1L))
+    }
+
+    fun packages() = db.rawQuery("SELECT DISTINCT json_extract(data,'$.pkg') FROM events",null).use {
+        buildList { while(it.moveToNext()) it.getString(0)?.let(::add) }
+    }
+
+    private fun pendingImages() = db.rawQuery("SELECT id,pending FROM images WHERE pending<>0 LIMIT 10",null).use {
+        buildList { while(it.moveToNext()) add(it.getString(0) to it.getLong(1)) }
+    }
+
     fun refresh() { worker.execute { sync() } }
     private fun sync() {
         try {
@@ -94,7 +117,13 @@ object Inbox {
                 val cursor = android.database.DatabaseUtils.longForQuery(db,"SELECT cursor FROM state",null)
                 val changes=rows("SELECT data FROM rules WHERE pending=1")
                 val events=rows("SELECT data FROM events WHERE pending=1 LIMIT 100")
-                val input=JSONObject().put("cursor",cursor).put("changes",changes).put("events",events)
+                // Read after events so every image they mention is already listed.
+                val images=pendingImages()
+                val files=JSONArray()
+                images.forEach { (id) ->
+                    files.put(JSONObject().put("id",id).put("data",Base64.encodeToString(File(this.images,id).readBytes(),Base64.NO_WRAP)))
+                }
+                val input=JSONObject().put("cursor",cursor).put("changes",changes).put("events",events).put("images",files)
                 val conn=URL("http://"+config.getString("host")+":3018/api").openConnection() as HttpURLConnection
                 conn.connectTimeout=5000
                 conn.readTimeout=15000
@@ -104,9 +133,12 @@ object Inbox {
                 conn.doOutput=true
                 conn.outputStream.use { it.write(input.toString().toByteArray()) }
                 val result=JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                // Older servers ignore images. Keep them queued until one confirms.
+                val imagesSaved=result.optBoolean("imagesSaved")
                 db.beginTransaction()
                 try {
                     for(i in 0 until events.length()) db.execSQL("UPDATE events SET pending=0 WHERE id=? AND data=?",arrayOf(events.getJSONObject(i).getString("id"),events.getJSONObject(i).toString()))
+                    if(imagesSaved) images.forEach { (id,version) -> db.execSQL("UPDATE images SET pending=0 WHERE id=? AND pending=?",arrayOf<Any>(id,version)) }
                     for(i in 0 until changes.length()) db.execSQL("DELETE FROM rules WHERE pending=1 AND data=?",arrayOf(changes.getJSONObject(i).toString()))
                     db.execSQL("DELETE FROM rules WHERE pending=0")
                     val rules=result.getJSONArray("rules")
@@ -120,7 +152,7 @@ object Inbox {
                     db.setTransactionSuccessful()
                 } finally { db.endTransaction() }
                 status="Synced · "+count()+" notifications"
-            } while(result.getBoolean("more") || events.length()==100)
+            } while(result.getBoolean("more") || events.length()==100 || (imagesSaved && images.size==10))
         } catch(e:Exception) {
             status="Offline · saved locally"
             android.util.Log.w("MyNotifications",e.javaClass.simpleName)
@@ -129,21 +161,26 @@ object Inbox {
 }
 
 class Listener: NotificationListenerService() {
+    // Image work stays off the main thread. One thread keeps posts and removals in order.
+    private companion object { val worker = Executors.newSingleThreadExecutor() }
+
     override fun onListenerConnected() {
         Inbox.init(this)
         Inbox.connected=true
         // A reconnect reports current state, not a new post. Never replay dismissal actions.
-        activeNotifications?.let { snapshot ->
+        val snapshot=activeNotifications ?: return
+        worker.execute {
             Inbox.reconcile(snapshot.map { it.key }.toSet())
             snapshot.forEach { record(it, false) }
+            Inbox.packages().forEach { Images.saveAppIcon(this,it) }
             Inbox.refresh()
         }
     }
     override fun onListenerDisconnected() { Inbox.connected=false }
     override fun onNotificationRemoved(s:StatusBarNotification) {
-        Inbox.current(s.key)?.let { Inbox.archive(it) }
+        worker.execute { Inbox.current(s.key)?.let { Inbox.archive(it) } }
     }
-    override fun onNotificationPosted(s:StatusBarNotification) = record(s,true)
+    override fun onNotificationPosted(s:StatusBarNotification) { worker.execute { record(s,true) } }
 
     private fun record(s:StatusBarNotification, applyRules:Boolean) {
         val n=s.notification
@@ -159,6 +196,9 @@ class Listener: NotificationListenerService() {
             .put("body",fields["android.bigText"].orEmpty().ifBlank { fields["android.text"].orEmpty() })
             .put("channel",n.channelId)
         event.put("activeKey",s.key).put("tracked",true)
+        // Copy images before a rule dismisses the notification and revokes access to them.
+        Images.saveAppIcon(this,pkg)
+        event.put("avatar",Images.avatar(this,n)).put("image",Images.picture(this,n))
         val previous=Inbox.current(s.key)
         if (previous != null) {
             val unchanged=listOf("title","body","channel").all { previous.optString(it)==event.optString(it) }
@@ -167,12 +207,20 @@ class Listener: NotificationListenerService() {
             if (unchanged || charging) {
                 event.put("id",previous.getString("id")).put("time",previous.getLong("time"))
                 if(previous.has("matched")) event.put("matched",previous.getString("matched"))
-                if(unchanged && !applyRules) return
+                for(k in listOf("avatar","image"))
+                    if(!event.has(k) && previous.has(k)) event.put(k,previous.getString(k))
+                if(unchanged && !applyRules) {
+                    if(!same(previous,event)) Inbox.store(event)
+                    return
+                }
             } else Inbox.archive(previous)
         }
         if (applyRules) applyFilters(s,event,text,fields)
-        if (previous==null || previous.toString()!=event.toString()) Inbox.store(event)
+        if (previous==null || !same(previous,event)) Inbox.store(event)
     }
+
+    private fun same(a:JSONObject,b:JSONObject) =
+        a.length()==b.length() && a.keys().asSequence().all { a.get(it)==b.opt(it) }
 
     private fun applyFilters(s:StatusBarNotification,event:JSONObject,text:String,fields:Map<String,String>) {
         val pkg=s.packageName
@@ -209,7 +257,7 @@ class InboxModule(val c:ReactApplicationContext):ReactContextBaseJavaModule(c) {
     init { Inbox.init(c) }
     override fun getName()="Inbox"
     private val appearance = c.getSharedPreferences("appearance", 0)
-    override fun getConstants(): Map<String, Any> = mapOf("theme" to (appearance.getString("mode", "system") ?: "system"))
+    override fun getConstants(): Map<String, Any> = mapOf("images" to "file://"+Inbox.images.path+"/", "theme" to (appearance.getString("mode", "system") ?: "system"))
     @ReactMethod fun saveTheme(mode: String) {
         appearance.edit().putString("mode", mode).apply()
     }
@@ -219,7 +267,7 @@ class InboxModule(val c:ReactApplicationContext):ReactContextBaseJavaModule(c) {
     @ReactMethod fun load(q:String,filtered:Boolean,activeOnly:Boolean,offset:Int,p:Promise) {
         val events=Inbox.rows("""
             SELECT data FROM history
-            WHERE instr(lower(data),lower(?))>0
+            WHERE instr(lower(json_remove(data,'$.avatar','$.image')),lower(?))>0
               AND (?='0' OR json_extract(data,'$.matched') IS NOT NULL)
               AND (?='0' OR json_extract(data,'$.activeKey') IS NOT NULL)
             ORDER BY (json_extract(data,'$.activeKey') IS NOT NULL) DESC,time DESC,id

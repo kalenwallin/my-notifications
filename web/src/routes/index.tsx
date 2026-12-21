@@ -4,6 +4,30 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, useRef } from "react";
 import { Monitor, Moon, Sun, Plus, Search, History, ListFilter, Smartphone, X } from "lucide-react";
 export const Route = createFileRoute("/")({ component: Dashboard });
+function AppIcon({ app, pkg }: { app?: string; pkg?: string }) {
+  const [missing, setMissing] = useState(false);
+  return (
+    <div className={missing || !pkg ? "badge" : "badge icon"} aria-hidden="true">
+      {missing || !pkg ? (
+        (app || pkg || "?")[0].toUpperCase()
+      ) : (
+        <img src={"/images/app-" + pkg} alt="" onError={() => setMissing(true)} />
+      )}
+    </div>
+  );
+}
+function Picture({ id, className }: { id?: string; className: string }) {
+  const [missing, setMissing] = useState(false);
+  if (!id || missing) return null;
+  return (
+    <img
+      className={className}
+      src={"/images/" + id}
+      alt={className === "picture" ? "Notification image" : ""}
+      onError={() => setMissing(true)}
+    />
+  );
+}
 function Dashboard() {
   const [data, set] = useState<any>({ rules: [], events: [] }),
     [rules, tab] = useState(false),
@@ -172,7 +196,7 @@ function Dashboard() {
             </div>
           ) : (
             <div className="item" key={r.id}>
-              <div className="badge">{(r.app || r.pkg || "?")[0].toUpperCase()}</div>
+              <AppIcon key={r.pkg} app={r.app} pkg={r.pkg} />
               <details>
                 <summary>
                   <strong>{r.app || r.pkg}</strong>{" "}
@@ -181,12 +205,14 @@ function Dashboard() {
                   <span>{new Date(r.time).toLocaleString()}</span>
                   <b>{r.title}</b>
                   <p>{r.body}</p>
+                  <Picture key={r.image} id={r.image} className="picture" />
                 </summary>
                 <span>
                   {r.pkg} · {r.channel} {r.reason}
                 </span>
                 <button onClick={() => create(r)}>Create rule from notification</button>
               </details>
+              <Picture key={r.avatar} id={r.avatar} className="avatar" />
             </div>
           ),
         )}

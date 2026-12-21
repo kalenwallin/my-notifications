@@ -69,6 +69,52 @@ function Button({ label, onPress, active = false }: any) {
     </Pressable>
   );
 }
+function AppIcon({ app, pkg }: { app?: string; pkg?: string }) {
+  const { soft, indigo } = React.useContext(Theme);
+  const [missing, setMissing] = useState(false);
+  if (pkg && !missing)
+    return (
+      <Image
+        source={{ uri: api.images + "app-" + pkg }}
+        onError={() => setMissing(true)}
+        style={{ width: 28, height: 28 }}
+        accessible={false}
+      />
+    );
+  return (
+    <View
+      style={{
+        width: 28,
+        height: 28,
+        borderRadius: 9,
+        backgroundColor: soft,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Text style={{ color: indigo, fontWeight: "700" }}>
+        {(app || pkg || "?")[0].toUpperCase()}
+      </Text>
+    </View>
+  );
+}
+function Picture({ id, onPress }: { id: string; onPress: () => void }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return null;
+  return (
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel="View notification image"
+      onPress={onPress}
+    >
+      <Image
+        source={{ uri: api.images + id }}
+        onError={() => setMissing(true)}
+        style={{ width: "100%", height: 160, borderRadius: 12, marginTop: 10 }}
+      />
+    </Pressable>
+  );
+}
 function Screen() {
   const [mode, setMode] = useState<Mode>(api.theme ?? "system");
   const system = useColorScheme();
@@ -106,7 +152,8 @@ function Screen() {
     [filtered, filter] = useState(false),
     [activeOnly, setActiveOnly] = useState(false),
     [offset, page] = useState(0),
-    [draft, edit] = useState<any>(null);
+    [draft, edit] = useState<any>(null),
+    [viewing, view] = useState<string | null>(null);
   const revision = useRef(0);
   const load = useCallback(async () => {
     const request = ++revision.current;
@@ -261,7 +308,11 @@ function Screen() {
               style={{ backgroundColor: surface, borderRadius: 17, padding: 15, marginBottom: 9 }}
             >
               <View style={row}>
-                <Text style={{ color: sky, fontWeight: "700", flex: 1 }}>
+                {!rules && <AppIcon key={r.pkg} app={r.app} pkg={r.pkg} />}
+                <Text
+                  numberOfLines={rules ? undefined : 1}
+                  style={{ color: sky, fontWeight: "700", flex: 1 }}
+                >
                   {rules ? r.name || r.pkg || "Any app" : r.app || r.pkg}
                 </Text>
                 {rules ? (
@@ -279,16 +330,34 @@ function Screen() {
                     {r.matched && (
                       <Text style={{ color: indigo, fontWeight: "700" }}>Matched · </Text>
                     )}
-                    {new Date(r.time).toLocaleString()}
+                    {new Date(r.time).toLocaleString([], {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
                   </Text>
                 )}
               </View>
-              <Text style={{ fontWeight: "600", color: ink, marginVertical: 4 }}>
-                {rules ? r.pkg : r.title}
-              </Text>
-              <Text numberOfLines={3} style={{ color: muted, lineHeight: 20 }}>
-                {rules ? "Dismiss · " + r.mode + "  " + r.words.join(" · ") : r.body}
-              </Text>
+              <View style={[row, { alignItems: "flex-start" }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontWeight: "600", color: ink, marginVertical: 4 }}>
+                    {rules ? r.pkg : r.title}
+                  </Text>
+                  <Text numberOfLines={3} style={{ color: muted, lineHeight: 20 }}>
+                    {rules ? "Dismiss · " + r.mode + "  " + r.words.join(" · ") : r.body}
+                  </Text>
+                </View>
+                {!rules && r.avatar && (
+                  <Image
+                    key={r.avatar}
+                    source={{ uri: api.images + r.avatar }}
+                    style={{ width: 48, height: 48, borderRadius: 12, marginTop: 6 }}
+                    accessible={false}
+                  />
+                )}
+              </View>
+              {!rules && r.image && (
+                <Picture key={r.image} id={r.image} onPress={() => view(r.image)} />
+              )}
             </Pressable>
           )}
         />
@@ -298,6 +367,27 @@ function Screen() {
             {list.length === 60 && <Button label="Older" onPress={() => page(offset + 60)} />}
           </View>
         )}
+        <Modal
+          visible={!!viewing}
+          transparent
+          animationType="fade"
+          onRequestClose={() => view(null)}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close image"
+            onPress={() => view(null)}
+            style={{ flex: 1, backgroundColor: "#071222f2", padding: 12 }}
+          >
+            {viewing && (
+              <Image
+                source={{ uri: api.images + viewing }}
+                resizeMode="contain"
+                style={{ flex: 1 }}
+              />
+            )}
+          </Pressable>
+        </Modal>
         <Modal visible={!!draft} onRequestClose={() => edit(null)}>
           {draft && (
             <SafeAreaView style={{ flex: 1, backgroundColor: paper }}>

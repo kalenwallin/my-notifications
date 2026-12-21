@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
-import { rules, update, dir, db } from "./store.mjs";
+import { rules, update, dir, db, imagePath } from "./store.mjs";
 import { Readable } from "node:stream";
 import start from "./dist/server/server.js";
 const pair = JSON.parse(readFileSync(dir + "/pair.json"));
@@ -49,12 +49,13 @@ function serve(host, port, mobile) {
               cursor: rows.at(-1)?.rowid ?? input.cursor,
               more: rows.length === 400,
               total: count(),
+              imagesSaved: true,
             }),
           );
         } else {
           const rows = db
             .prepare(
-              "SELECT data FROM history WHERE instr(lower(data),lower(?))>0 AND (?=0 OR json_extract(data,'$.matched') IS NOT NULL) AND (?=0 OR json_extract(data,'$.activeKey') IS NOT NULL) ORDER BY (json_extract(data,'$.activeKey') IS NOT NULL) DESC,time DESC,id LIMIT 100 OFFSET ?",
+              "SELECT data FROM history WHERE instr(lower(json_remove(data,'$.avatar','$.image')),lower(?))>0 AND (?=0 OR json_extract(data,'$.matched') IS NOT NULL) AND (?=0 OR json_extract(data,'$.activeKey') IS NOT NULL) ORDER BY (json_extract(data,'$.activeKey') IS NOT NULL) DESC,time DESC,id LIMIT 100 OFFSET ?",
             )
             .all(input.q || "", +!!input.filtered, +!!input.activeOnly, input.offset || 0);
           res.end(
@@ -70,6 +71,17 @@ function serve(host, port, mobile) {
       }
       if (mobile || req.method !== "GET") {
         res.writeHead(404).end();
+        return;
+      }
+      if (url.pathname.startsWith("/images/")) {
+        const image = imagePath(url.pathname.slice(8));
+        if (!image || !existsSync(image)) {
+          res.writeHead(404).end();
+          return;
+        }
+        res.setHeader("Content-Type", "image/webp");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.end(readFileSync(image));
         return;
       }
       const path = fileURLToPath(new URL("./dist/client" + url.pathname, import.meta.url));
