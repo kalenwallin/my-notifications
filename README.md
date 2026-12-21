@@ -1,0 +1,48 @@
+# MyNotifications
+
+Filter Android notifications on your phone and search your history on a Mac. Create, edit, pause or delete rules on either device. The phone syncs directly with the Mac over Tailscale.
+
+## How it works
+
+- The Expo app uses an Android NotificationListenerService and SQLite. Filtering continues offline. This requires a native build, so Expo Go cannot run it.
+- Choose an entire app, any phrase, all phrases or none of the phrases. Start from a history entry to fill in its Android package. Normal notifications are dismissed after posting and may still make a sound. Opted-in ongoing notifications are snoozed for 24 hours where Android allows it.
+- The TanStack Start dashboard and Node server use a local SQLite database. The dashboard listens on http://127.0.0.1:3017. The sync endpoint listens on the Mac's Tailscale IPv4 address at port 3018 and checks the phone's Tailscale IP and a bearer token. Tailscale provides transport encryption.
+- While Android keeps the process running, the phone polls about every 30 seconds. Pending phone changes take precedence on reconnect. Use Sync for an immediate refresh. Device sleep and battery restrictions can delay updates.
+
+## Set up one phone and one Mac
+
+Use Node 24, npm, Android SDK 36, JDK 17, ADB and Tailscale on both devices. Run from the project root.
+
+```sh
+npm ci --prefix web
+npm ci --prefix mobile
+node pair.mjs MAC_TAILSCALE_IPV4 PHONE_TAILSCALE_IPV4
+npm run build --prefix web
+npm start --prefix web
+```
+
+Pairing generates a fresh secret. Rebuild the app and restart the server after rotating it. Keep the paired APK private. The local build uses a debug signing key. Use your own signing configuration for distribution. If needed, generate the standard Android debug keystore with Android Studio first.
+
+In another terminal, build for an ARM64 phone and install over USB.
+
+```sh
+cd mobile/android
+NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+Open MyNotifications and grant notification access. The native project is checked in. Running Expo prebuild with --clean will erase the custom Android service.
+
+## FilterBox migration
+
+Use FilterBox Settings → Import & export to export custom rules as JSON and history as CSV. Keep both files outside the checkout. For a one-time import run the following on the Mac.
+
+```sh
+node web/import.mjs /path/to/rules.json /path/to/history.csv
+```
+
+The importer targets single-app dismissal rules with no schedule or delay. It supports app-wide rules, any/all/none text conditions and imported ALL regex conditions on title, text, big text and channel ID. Regex conditions are read-only in the editors. Importing again replaces rules with matching IDs. Overlapping CSVs with different row orders can duplicate history.
+
+Notification text may contain sensitive information. History is stored in app-private storage on Android and under ~/.my-notifications on the Mac. Both databases retain history until removed. Other local processes on the Mac can access the loopback dashboard. Do not expose it through a proxy.
+
+Run the database tests with `node --test web/store.test.mjs`.

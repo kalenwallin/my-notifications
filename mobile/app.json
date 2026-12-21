@@ -1,0 +1,8 @@
+{
+  "expo": {
+    "name": "MyNotifications",
+    "slug": "my-notifications",
+    "android": { "package": "com.kalenwallin.mynotifications", "allowBackup": false },
+    "plugins": [["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]]
+  }
+}

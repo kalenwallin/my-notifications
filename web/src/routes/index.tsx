@@ -1,0 +1,241 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState, useRef } from "react";
+import { Funnel, Plus, Search, History, ListFilter, Smartphone, X } from "lucide-react";
+export const Route = createFileRoute("/")({ component: Dashboard });
+function Dashboard() {
+  const [data, set] = useState<any>({ rules: [], events: [] }),
+    [rules, tab] = useState(false),
+    [q, search] = useState(""),
+    [offset, page] = useState(0),
+    [filtered, filter] = useState(false),
+    [draft, edit] = useState<any>(),
+    [error, fail] = useState(false);
+  const seq = useRef(0);
+  async function load(changes: any[] = []) {
+    const id = ++seq.current;
+    try {
+      const res = await fetch("/api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q, offset, filtered, changes }),
+      });
+      if (!res.ok) throw Error();
+      const result = await res.json();
+      if (seq.current === id) {
+        set(result);
+        fail(false);
+      }
+      if (changes.length) edit(null);
+    } catch {
+      fail(true);
+    }
+  }
+  useEffect(() => {
+    load();
+    const timer = setInterval(() => load(), 5000);
+    return () => clearInterval(timer);
+  }, [q, offset, filtered]);
+  function create(pkg = "") {
+    edit({ id: crypto.randomUUID(), pkg, name: "", enabled: true, words: [], mode: "any" });
+  }
+  const list = rules
+    ? data.rules.filter((r: any) => JSON.stringify(r).toLowerCase().includes(q.toLowerCase()))
+    : data.events;
+  return (
+    <main>
+      <header>
+        <b>
+          <Funnel /> MyNotifications
+        </b>
+        <small>
+          <Smartphone size={16} />
+          {data.lastSync
+            ? "Phone synced " + new Date(data.lastSync).toLocaleTimeString()
+            : "Waiting for phone"}
+        </small>
+      </header>
+      <nav>
+        {["History", "Rules"].map((label, i) => (
+          <button
+            key={label}
+            className={rules === !!i ? "on" : ""}
+            onClick={() => {
+              tab(!!i);
+              page(0);
+              search("");
+            }}
+          >
+            {i ? <ListFilter /> : <History />}
+            {label}
+          </button>
+        ))}
+      </nav>
+      <section>
+        <div>
+          <h1>{rules ? "Filter rules" : "Notification history"}</h1>
+          <span>
+            {rules
+              ? data.rules.filter((r: any) => r.enabled).length + " active of " + data.rules.length
+              : data.total?.toLocaleString() + " notifications"}
+          </span>
+        </div>
+        <button className="on" onClick={() => create()}>
+          <Plus /> New rule
+        </button>
+      </section>
+      <section>
+        <label>
+          <Search />
+          <input
+            value={q}
+            placeholder={rules ? "Search rules and packages" : "Search apps, titles and messages"}
+            onChange={(e) => {
+              search(e.target.value);
+              page(0);
+            }}
+          />
+        </label>
+        {!rules && (
+          <button
+            className={filtered ? "on" : ""}
+            onClick={() => {
+              filter(!filtered);
+              page(0);
+            }}
+          >
+            Matched only
+          </button>
+        )}
+      </section>
+      {error && <p role="alert">Couldn’t reach the local database. Please retry.</p>}
+      <article>
+        {list.map((r: any) =>
+          rules ? (
+            <div className="item" key={r.id}>
+              <button className="plain" onClick={() => edit(r)}>
+                <strong>{r.name || r.pkg || "Any app"}</strong>
+                <span>
+                  {r.pkg} · Dismiss · {r.mode}
+                </span>
+                {r.words.join(" · ")}
+              </button>
+              <button onClick={() => load([{ ...r, enabled: !r.enabled }])}>
+                {r.enabled ? "Enabled" : "Paused"}
+              </button>
+            </div>
+          ) : (
+            <div className="item" key={r.id}>
+              <div className="badge">{(r.app || r.pkg || "?")[0].toUpperCase()}</div>
+              <details>
+                <summary>
+                  <strong>{r.app || r.pkg}</strong> {r.matched ? " · Matched" : ""}
+                  <span>{new Date(r.time).toLocaleString()}</span>
+                  <b>{r.title}</b>
+                  <p>{r.body}</p>
+                </summary>
+                <span>
+                  {r.pkg} · {r.channel} {r.reason}
+                </span>
+                <button onClick={() => create(r.pkg)}>Create rule for app</button>
+              </details>
+            </div>
+          ),
+        )}
+        {!list.length && <p className="item">No results</p>}
+      </article>
+      {!rules && (
+        <section>
+          <button disabled={!offset} onClick={() => page(offset - 100)}>
+            Newer
+          </button>
+          <button disabled={list.length < 100} onClick={() => page(offset + 100)}>
+            Older
+          </button>
+        </section>
+      )}
+      {draft && (
+        <dialog
+          ref={(d) => {
+            if (d && !d.open) d.showModal();
+          }}
+          onCancel={() => edit(null)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const r = {
+                ...draft,
+                pkg: draft.pkg.trim(),
+                words: draft.words.map((s: string) => s.trim()).filter(Boolean),
+              };
+              if (
+                ["app", "advanced"].includes(r.mode)
+                  ? !r.pkg
+                  : !r.words.length || (!r.pkg && r.mode === "none")
+              )
+                return alert("Specify the app or required phrases");
+              load([r]);
+            }}
+          >
+            <section>
+              <h2>Dismiss notification</h2>
+              <button type="button" onClick={() => edit(null)}>
+                <X />
+              </button>
+            </section>
+            Rule name
+            <input value={draft.name} onChange={(e) => edit({ ...draft, name: e.target.value })} />
+            Android package
+            <input
+              placeholder="Any app"
+              value={draft.pkg}
+              onChange={(e) => edit({ ...draft, pkg: e.target.value })}
+            />
+            {draft.mode === "advanced" ? (
+              <pre>{JSON.stringify(draft.advanced, null, 2)}</pre>
+            ) : (
+              <>
+                Match
+                <select
+                  value={draft.mode}
+                  onChange={(e) => edit({ ...draft, mode: e.target.value })}
+                >
+                  <option value="any">Any phrase</option>
+                  <option value="all">All phrases</option>
+                  <option value="none">None of these phrases</option>
+                  <option value="app">Entire app</option>
+                </select>
+                {draft.mode !== "app" && (
+                  <textarea
+                    rows={5}
+                    placeholder="One phrase per line"
+                    value={draft.words.join("\n")}
+                    onChange={(e) => edit({ ...draft, words: e.target.value.split("\n") })}
+                  />
+                )}
+              </>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={!!draft.ongoing}
+                onChange={(e) => edit({ ...draft, ongoing: e.target.checked })}
+              />{" "}
+              Snooze ongoing for 24 hours
+            </label>
+            <section>
+              <button
+                type="button"
+                onClick={() => confirm("Delete rule?") && load([{ id: draft.id, deleted: true }])}
+              >
+                Delete
+              </button>
+              <button className="on">Save rule</button>
+            </section>
+            {error && "Save failed"}
+          </form>
+        </dialog>
+      )}
+    </main>
+  );
+}

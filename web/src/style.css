@@ -1,0 +1,192 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #f4f7f6;
+  color: #17283b;
+  font: 15px/1.5 system-ui;
+  margin: 0;
+}
+main {
+  max-width: 960px;
+  margin: auto;
+  padding: 0 4% 60px;
+}
+header,
+section,
+nav,
+button,
+label,
+small,
+header b,
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header,
+section {
+  justify-content: space-between;
+  margin: 24px 0;
+}
+header {
+  border-bottom: 1px solid #d7e1df;
+  padding-bottom: 23px;
+  font-size: 21px;
+  flex-wrap: wrap;
+}
+svg,
+strong {
+  color: #007665;
+}
+small,
+span {
+  font-size: 13px;
+  color: #536879;
+}
+span {
+  display: block;
+  margin-bottom: 6px;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  border: none;
+  background: white;
+  color: inherit;
+  border-radius: 12px;
+  padding: 11px 15px;
+  min-width: 0;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button {
+  font-weight: 600;
+  background: #e1ece9;
+  color: #006253;
+}
+button:hover {
+  filter: brightness(0.94);
+}
+button:disabled {
+  opacity: 0.45;
+}
+.on {
+  background: #007665;
+  color: white;
+}
+.on svg {
+  color: white;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  letter-spacing: -1px;
+}
+label,
+article,
+dialog {
+  background: white;
+  border-radius: 18px;
+  border: 1px solid #d7e1df;
+}
+label {
+  padding: 3px 14px;
+  flex: 1;
+}
+input:not([type="checkbox"]),
+details,
+.plain {
+  flex: 1;
+  min-width: 0;
+}
+.plain {
+  display: block;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.item {
+  padding: 18px;
+  gap: 18px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.item + .item {
+  border-top: 1px solid #e7edeb;
+}
+.badge {
+  background: #daf1eb;
+  color: #007665;
+  padding: 9px;
+  width: 42px;
+  border-radius: 14px;
+  text-align: center;
+  font-weight: bold;
+}
+summary {
+  list-style: none;
+}
+summary span {
+  float: right;
+}
+summary b {
+  display: block;
+}
+p {
+  white-space: pre-wrap;
+}
+details:not([open]) p {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+dialog {
+  width: min(480px, 96vw);
+  color: inherit;
+  padding: 24px;
+}
+dialog::backdrop {
+  background: #10263677;
+}
+form {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 100%;
+}
+form section {
+  margin: 6px 0;
+}
+form :is(input, select, textarea) {
+  background: #f4f7f6;
+}
+pre {
+  overflow: auto;
+}
+@media (max-width: 600px) {
+  h1 {
+    font-size: 21px;
+  }
+  summary span {
+    float: none;
+  }
+  .badge {
+    display: none;
+  }
+  button {
+    font-size: 13px;
+    padding: 10px;
+  }
+  label {
+    min-width: 0;
+  }
+}
