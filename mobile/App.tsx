@@ -1,5 +1,5 @@
 import { newRule, finishRule } from "./ruleDraft";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   NativeModules,
   Image,
@@ -98,21 +98,34 @@ function Screen() {
     [activeOnly, setActiveOnly] = useState(false),
     [offset, page] = useState(0),
     [draft, edit] = useState<any>(null);
+  const revision = useRef(0);
+  const load = useCallback(async () => {
+    const request = ++revision.current;
+    const result = await api.load(q, filtered, activeOnly, offset);
+    if (request === revision.current) set(JSON.parse(result));
+  }, [q, filtered, activeOnly, offset]);
   useEffect(() => {
-    let live = true;
-    const load = () =>
-      api.load(q, filtered, activeOnly, offset).then((s: string) => live && set(JSON.parse(s)));
     load();
     const timer = setInterval(load, 3000);
     return () => {
-      live = false;
+      revision.current++;
       clearInterval(timer);
     };
-  }, [q, filtered, activeOnly, offset]);
+  }, [load]);
+  function toggleRule(rule: any, enabled: boolean) {
+    // A controlled Switch needs the new value in the same render as its press.
+    // Discard any poll that started before this edit.
+    revision.current++;
+    set((current: typeof data) => ({
+      ...current,
+      rules: current.rules.map((item: any) => (item.id === rule.id ? { ...item, enabled } : item)),
+    }));
+    api.save(JSON.stringify({ ...rule, enabled }));
+  }
   function save(r: any) {
     api.save(JSON.stringify(r));
     edit(null);
-    api.load(q, filtered, activeOnly, offset).then((s: string) => set(JSON.parse(s)));
+    load();
   }
   function create(source?: Parameters<typeof newRule>[1]) {
     edit(newRule("phone-" + Date.now(), source));
@@ -243,7 +256,7 @@ function Screen() {
                   <Switch
                     trackColor={{ false: line, true: teal }}
                     value={r.enabled}
-                    onValueChange={(enabled) => save({ ...r, enabled })}
+                    onValueChange={(enabled) => toggleRule(r, enabled)}
                   />
                 ) : (
                   <Text style={{ color: muted, fontSize: 11 }}>
