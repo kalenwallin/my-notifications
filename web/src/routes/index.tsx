@@ -1,3 +1,4 @@
+import { newRule, finishRule } from "../../../mobile/ruleDraft";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, useRef } from "react";
 import {
@@ -52,8 +53,14 @@ function Dashboard() {
     const timer = setInterval(() => load(), 5000);
     return () => clearInterval(timer);
   }, [q, offset, filtered, activeOnly]);
-  function create(pkg = "") {
-    edit({ id: crypto.randomUUID(), pkg, name: "", enabled: true, words: [], mode: "any" });
+  function create(source?: Parameters<typeof newRule>[1]) {
+    edit(newRule(crypto.randomUUID(), source));
+  }
+  function changePhrase(index: number, value?: string) {
+    const words = [...draft.words];
+    if (value === undefined) words.splice(index, 1);
+    else words[index] = value;
+    edit({ ...draft, words });
   }
   const list = rules
     ? data.rules.filter((r: any) => JSON.stringify(r).toLowerCase().includes(q.toLowerCase()))
@@ -186,7 +193,7 @@ function Dashboard() {
                 <span>
                   {r.pkg} · {r.channel} {r.reason}
                 </span>
-                <button onClick={() => create(r.pkg)}>Create rule for app</button>
+                <button onClick={() => create(r)}>Create rule from notification</button>
               </details>
             </div>
           ),
@@ -213,11 +220,7 @@ function Dashboard() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              const r = {
-                ...draft,
-                pkg: draft.pkg.trim(),
-                words: draft.words.map((s: string) => s.trim()).filter(Boolean),
-              };
+              const r = finishRule(draft);
               if (
                 ["app", "advanced"].includes(r.mode)
                   ? !r.pkg
@@ -255,12 +258,32 @@ function Dashboard() {
                   <option value="none">None of these phrases</option>
                   <option value="app">Entire app</option>
                 </select>
+                {draft.mode !== "app" &&
+                  draft.words.map((word: string, i: number) => (
+                    <div className="phrase" key={i}>
+                      <textarea
+                        aria-label={"Phrase " + (i + 1)}
+                        rows={Math.min(5, Math.ceil(word.length / 34) || 1)}
+                        value={word}
+                        onChange={(e) => changePhrase(i, e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        aria-label={"Remove phrase " + (i + 1)}
+                        onClick={() => changePhrase(i)}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                  ))}
                 {draft.mode !== "app" && (
                   <textarea
-                    rows={5}
-                    placeholder="One phrase per line"
-                    value={draft.words.join("\n")}
-                    onChange={(e) => edit({ ...draft, words: e.target.value.split("\n") })}
+                    rows={draft.words.length ? 2 : 5}
+                    placeholder={
+                      draft.words.length ? "Add text… (one phrase per line)" : "One phrase per line"
+                    }
+                    value={draft.text ?? ""}
+                    onChange={(e) => edit({ ...draft, text: e.target.value })}
                   />
                 )}
               </>

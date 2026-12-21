@@ -1,3 +1,4 @@
+import { newRule, finishRule } from "./ruleDraft";
 import React, { useEffect, useState } from "react";
 import {
   NativeModules,
@@ -112,8 +113,14 @@ function Screen() {
     edit(null);
     api.load(q, filtered, activeOnly, offset).then((s: string) => set(JSON.parse(s)));
   }
-  function create(pkg = "") {
-    edit({ pkg, id: "phone-" + Date.now(), name: "", words: [], mode: "any", enabled: true });
+  function create(source?: Parameters<typeof newRule>[1]) {
+    edit(newRule("phone-" + Date.now(), source));
+  }
+  function changePhrase(index: number, value?: string) {
+    const words = [...draft.words];
+    if (value === undefined) words.splice(index, 1);
+    else words[index] = value;
+    edit({ ...draft, words });
   }
   const list = rules
     ? data.rules.filter((r: any) => JSON.stringify(r).toLowerCase().includes(q.toLowerCase()))
@@ -209,11 +216,11 @@ function Screen() {
             <Pressable
               onPress={() =>
                 rules
-                  ? edit({ ...r, text: r.words.join("\n") })
+                  ? edit(r)
                   : Alert.alert(
                       r.title,
                       [r.body, r.pkg, r.channel, r.reason].filter(Boolean).join("\n\n"),
-                      [{ text: "Close" }, { text: "Create rule", onPress: () => create(r.pkg) }],
+                      [{ text: "Close" }, { text: "Create rule", onPress: () => create(r) }],
                     )
               }
               style={{ backgroundColor: surface, borderRadius: 17, padding: 15, marginBottom: 9 }}
@@ -289,11 +296,42 @@ function Screen() {
                         />
                       ))}
                     </View>
+                    {draft.mode !== "app" &&
+                      draft.words.map((word: string, i: number) => (
+                        <View key={i} style={row}>
+                          <TextInput
+                            accessibilityLabel={"Phrase " + (i + 1)}
+                            style={[field, { flex: 1, maxHeight: 140 }]}
+                            multiline
+                            value={word}
+                            onChangeText={(v) => changePhrase(i, v)}
+                          />
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={"Remove phrase " + (i + 1)}
+                            onPress={() => changePhrase(i)}
+                            style={{
+                              width: 44,
+                              height: 44,
+                              backgroundColor: palette.soft,
+                              borderRadius: 22,
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                          >
+                            <Text style={{ fontSize: 24, color: teal }}>×</Text>
+                          </Pressable>
+                        </View>
+                      ))}
                     {draft.mode !== "app" && (
                       <TextInput
                         multiline
                         style={field}
-                        placeholder="One phrase per line"
+                        placeholder={
+                          draft.words.length
+                            ? "Add text… (one phrase per line)"
+                            : "One phrase per line"
+                        }
                         placeholderTextColor={muted}
                         value={draft.text || ""}
                         onChangeText={(text) => edit({ ...draft, text })}
@@ -315,12 +353,7 @@ function Screen() {
                     label="Save"
                     active
                     onPress={() => {
-                      const { text = "", ...r } = draft;
-                      r.pkg = r.pkg.trim();
-                      r.words = text
-                        .split("\n")
-                        .map((x: string) => x.trim())
-                        .filter(Boolean);
+                      const r = finishRule(draft);
                       if (
                         r.mode === "app" || r.mode === "advanced"
                           ? !r.pkg

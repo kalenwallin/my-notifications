@@ -239,3 +239,14 @@ pre {
     min-width: 0;
   }
 }
+.phrase {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.phrase textarea {
+  resize: vertical;
+  field-sizing: content;
+  max-height: 9em;
+}
