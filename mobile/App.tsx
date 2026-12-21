@@ -2,6 +2,7 @@ import { newRule, finishRule } from "./ruleDraft";
 import React, { useEffect, useState } from "react";
 import {
   NativeModules,
+  Image,
   Appearance,
   useColorScheme,
   View,
@@ -130,7 +131,16 @@ function Screen() {
       <SafeAreaView style={{ flex: 1, backgroundColor: paper, paddingHorizontal: 16 }}>
         <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
         <View style={[row, { marginTop: 14 }]}>
-          <Text style={{ fontSize: 26, fontWeight: "800", letterSpacing: -1, color: ink, flex: 1 }}>
+          <Image
+            source={require("./assets/prism.png")}
+            style={{ width: 34, height: 34, borderRadius: 9 }}
+            accessible={false}
+          />
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={{ fontSize: 26, fontWeight: "800", letterSpacing: -1, color: ink, flex: 1 }}
+          >
             MyNotifications
           </Text>
           <Button label="Sync" onPress={() => api.sync()} />

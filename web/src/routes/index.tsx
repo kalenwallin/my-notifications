@@ -1,18 +1,8 @@
+import prism from "../prism.svg?inline";
 import { newRule, finishRule } from "../../../mobile/ruleDraft";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, useRef } from "react";
-import {
-  Monitor,
-  Moon,
-  Sun,
-  Funnel,
-  Plus,
-  Search,
-  History,
-  ListFilter,
-  Smartphone,
-  X,
-} from "lucide-react";
+import { Monitor, Moon, Sun, Plus, Search, History, ListFilter, Smartphone, X } from "lucide-react";
 export const Route = createFileRoute("/")({ component: Dashboard });
 function Dashboard() {
   const [data, set] = useState<any>({ rules: [], events: [] }),
@@ -69,7 +59,8 @@ function Dashboard() {
     <main>
       <header>
         <b>
-          <Funnel /> MyNotifications
+          <img src={prism} width={34} height={34} alt="" style={{ borderRadius: 9 }} />{" "}
+          MyNotifications
         </b>
         <small>
           <Smartphone size={16} />
