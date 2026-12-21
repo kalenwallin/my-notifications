@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --port 3017 --strictPort",
+    "dev": "vite --port 3019 --strictPort",
     "build": "vite build",
-    "start": "node server.mjs"
+    "start": "NODE_ENV=production node server.mjs"
   },
   "dependencies": {
     "@tanstack/react-router": "^1.171.0",

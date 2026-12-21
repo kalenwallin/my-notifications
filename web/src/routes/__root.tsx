@@ -1,4 +1,4 @@
-import prism from "../prism.svg?inline";
+import prism from "../prism.svg?no-inline";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import "../style.css";
 export const Route = createRootRoute({

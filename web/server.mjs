@@ -9,11 +9,13 @@ let lastSync = 0;
 const count = () => db.prepare("SELECT count(*) AS n FROM history").get().n;
 function serve(host, port, mobile) {
   const origin = "http://" + host + ":" + port;
-  createServer(async (req, res) => {
+  const hosts = [host + ":" + port];
+  if (!mobile) hosts.push("localhost:" + port);
+  const server = createServer(async (req, res) => {
     try {
       if (
-        req.headers.host !== host + ":" + port ||
-        (req.headers.origin && req.headers.origin !== origin) ||
+        !hosts.includes(req.headers.host) ||
+        (req.headers.origin && !hosts.some((h) => req.headers.origin === "http://" + h)) ||
         (mobile &&
           (req.socket.remoteAddress !== pair.phone ||
             req.headers.authorization !== "Bearer " + pair.key))
@@ -88,7 +90,11 @@ function serve(host, port, mobile) {
       if (/^\/assets\/[\w.-]+$/.test(url.pathname) && existsSync(path)) {
         res.setHeader(
           "Content-Type",
-          path.endsWith(".css") ? "text/css" : "application/javascript",
+          path.endsWith(".css")
+            ? "text/css"
+            : path.endsWith(".svg")
+              ? "image/svg+xml"
+              : "application/javascript",
         );
         res.end(readFileSync(path));
         return;
@@ -99,7 +105,13 @@ function serve(host, port, mobile) {
     } catch {
       res.writeHead(400).end();
     }
-  }).listen(port, host);
+  });
+  // At login this can start before Tailscale has assigned the Mac's address.
+  server.on("error", (error) => {
+    if (error.code !== "EADDRNOTAVAIL") throw error;
+    setTimeout(() => server.listen(port, host), 5000);
+  });
+  server.listen(port, host);
 }
-serve("127.0.0.1", 3017, false);
+serve("127.0.0.1", 3019, false);
 serve(pair.host, 3018, true);
