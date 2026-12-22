@@ -3,6 +3,10 @@ import ServiceManagement
 import UserNotifications
 
 let server = URL(string: "http://127.0.0.1:3019")!
+/// Warn after this many seconds without a phone sync. The phone normally syncs every 30 seconds.
+let syncLimit = 15.0 * 60
+/// Identifies the sync warning, which has no matching Android key.
+let syncWarning = "sync-warning"
 
 struct Alert: Decodable {
     let id, activeKey, pkg: String
@@ -22,6 +26,12 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
     private let defaults = UserDefaults.standard
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let status = NSMenuItem(title: "Connecting…", action: nil, keyEquivalent: "")
+
+    private var lastSync = 0.0
+    /// Uptime when the last sync was seen. Uptime stops during sleep, so waking the Mac never looks like an outage.
+    private var syncSeen = ProcessInfo.processInfo.systemUptime
+    /// Whether this outage was announced. Prevents repeats until the phone syncs again.
+    private var warned = false
 
     /// Alerts already shown, by Android key. Prevents repeats after a restart.
     private var shown: [String: String] {
@@ -85,21 +95,57 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
     /// The server answers when alerts change, or within 50 seconds.
     private func run() async {
         var version = 0.0
+        // Left over from a previous launch. The timer starts again.
+        center.removeDeliveredNotifications(withIdentifiers: [syncWarning])
         while true {
             do {
                 try await sendDismissals()
                 let state = try JSONDecoder().decode(State.self, from: await post("alerts", ["version": version]))
-                status.title = state.lastSync == 0
-                    ? "Waiting for phone"
-                    : "Phone synced "
-                        + Date(timeIntervalSince1970: state.lastSync / 1000).formatted(date: .omitted, time: .shortened)
+                await checkSync(state.lastSync)
                 // Retry the same state if macOS rejected something.
                 if await show(state.alerts) { version = state.version } else { try await Task.sleep(for: .seconds(30)) }
             } catch {
-                status.title = "Server offline"
+                await checkSync(nil)
                 try? await Task.sleep(for: .seconds(5))
             }
         }
+    }
+
+    /// Updates the menu and warns when the phone stops syncing. Pass nil if the server did not answer.
+    private func checkSync(_ latest: Double?) async {
+        // The server reports 0 after it restarts, which is not a sync.
+        if let latest, latest != 0, latest != lastSync {
+            lastSync = latest
+            syncSeen = ProcessInfo.processInfo.systemUptime
+            if warned { center.removeDeliveredNotifications(withIdentifiers: [syncWarning]) }
+            warned = false
+        }
+        let late = ProcessInfo.processInfo.systemUptime - syncSeen >= syncLimit
+        let synced = Date(timeIntervalSince1970: lastSync / 1000)
+        let time = synced.formatted(
+            date: Calendar.current.isDateInToday(synced) ? .omitted : .abbreviated, time: .shortened)
+        if latest == nil {
+            status.title = "Server offline"
+        } else if lastSync == 0 {
+            status.title = "Waiting for phone"
+        } else {
+            status.title = (late ? "Phone hasn’t synced since " : "Phone synced ") + time
+        }
+        item.length = late ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        item.button?.imagePosition = late ? .imageLeading : .imageOnly
+        item.button?.title = late ? "!" : ""
+        item.button?.toolTip = late ? status.title : nil
+        guard late, !warned else { return }
+        let content = UNMutableNotificationContent()
+        content.title = latest == nil ? "MyNotifications server is offline" : "Phone isn’t syncing"
+        content.body = latest == nil
+            ? "Phone notifications can’t reach this Mac until the server is running."
+            : "No sync for \(Int(syncLimit / 60)) minutes. Check that Tailscale is connected on your phone and this Mac."
+        content.sound = .default
+        do {
+            try await center.add(UNNotificationRequest(identifier: syncWarning, content: content, trigger: nil))
+            warned = true
+        } catch { NSLog("Could not show the sync warning: \(error)") }
     }
 
     private func sendDismissals() async throws {
@@ -114,7 +160,8 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
         let pending = Set(dismissed)
         let current = Dictionary(
             alerts.filter { !pending.contains($0.id) }.map { ($0.activeKey, $0) }, uniquingKeysWith: { $1 })
-        let stale = await center.deliveredNotifications().map(\.request.identifier).filter { current[$0] == nil }
+        let stale = await center.deliveredNotifications().map(\.request.identifier)
+            .filter { $0 != syncWarning && current[$0] == nil }
         center.removeDeliveredNotifications(withIdentifiers: stale)
         shown = shown.filter { current[$0.key] != nil }
         var complete = true
