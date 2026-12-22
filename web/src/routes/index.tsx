@@ -43,13 +43,13 @@ function Dashboard() {
   }, []);
   const Icon = theme === "system" ? Monitor : theme === "dark" ? Moon : Sun;
   const seq = useRef(0);
-  async function load(changes: any[] = []) {
+  async function load(changes: any[] = [], dismiss?: { id: string; snooze: boolean }) {
     const id = ++seq.current;
     try {
       const res = await fetch("/api", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q, offset, filtered, activeOnly, changes }),
+        body: JSON.stringify({ q, offset, filtered, activeOnly, changes, dismiss }),
       });
       if (!res.ok) throw Error();
       const result = await res.json();
@@ -245,7 +245,7 @@ function Dashboard() {
                   : !r.words.length || (!r.pkg && r.mode === "none")
               )
                 return alert("Specify the app or required phrases");
-              load([r]);
+              load([r], draft.source && { id: draft.source, snooze: !!r.ongoing });
             }}
           >
             <section>

@@ -178,8 +178,9 @@ function Screen() {
     }));
     api.save(JSON.stringify({ ...rule, enabled }));
   }
-  function save(r: any) {
+  function save(r: any, source?: string) {
     api.save(JSON.stringify(r));
+    if (source) api.dismiss(source, !!r.ongoing);
     edit(null);
     load();
   }
@@ -489,7 +490,7 @@ function Screen() {
                           : !r.words.length || (!r.pkg && r.mode === "none")
                       )
                         return Alert.alert("Specify the app or required phrases");
-                      save(r);
+                      save(r, draft.source);
                     }}
                   />
                   <Button

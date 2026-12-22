@@ -138,12 +138,15 @@ object Inbox {
         while(true) try {
             if(Listener.live==null) { Thread.sleep(1000); continue }
             // The Mac answers within 50 seconds even when there is nothing to dismiss.
-            val ids=post("/dismissals",JSONObject().put("done",done),65000).getJSONArray("ids")
+            val result=post("/dismissals",JSONObject().put("done",done),65000)
+            val ids=result.getJSONArray("ids")
+            val snooze=result.optJSONArray("snooze") ?: JSONArray()
+            val snoozed=(0 until snooze.length()).map { snooze.getString(it) }
             done=JSONArray()
             // Android may have reconnected the listener during the wait. Unconfirmed IDs are sent again.
             val listener=Listener.live ?: continue
             for(i in 0 until ids.length()) {
-                listener.dismiss(ids.getString(i))
+                listener.dismiss(ids.getString(i),ids.getString(i) in snoozed)
                 done.put(ids.getString(i))
             }
         } catch(e:Exception) {
@@ -218,11 +221,18 @@ class Listener: NotificationListenerService() {
         if(live===this) { live=null; Inbox.connected=false }
     }
 
-    /** Removes a notification that was dismissed on the Mac. A newer message under its key stays. */
-    fun dismiss(id:String) {
+    /**
+     * Removes a notification that was dismissed on the Mac or that a new rule is based on.
+     * A newer message under its key stays. Android only lets ongoing ones be snoozed.
+     */
+    fun dismiss(id:String, snooze:Boolean) {
         val key=Inbox.event(id)?.optString("activeKey").orEmpty()
         val active=activeNotifications.orEmpty()
         val target=active.find { it.key==key } ?: return
+        if(target.isOngoing) {
+            if(snooze) snoozeNotification(key, 86400000L)
+            return
+        }
         cancelNotification(key)
         // Android keeps an app's group header after its last child is removed this way.
         val rest=active.filter { it.groupKey==target.groupKey && it.key!=key }
@@ -341,6 +351,7 @@ class InboxModule(val c:ReactApplicationContext):ReactContextBaseJavaModule(c) {
     @ReactMethod fun access() { c.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     @ReactMethod fun sync() { Inbox.refresh() }
     @ReactMethod fun save(data:String) { Inbox.save(JSONObject(data)) }
+    @ReactMethod fun dismiss(id:String,snooze:Boolean) { Listener.live?.dismiss(id,snooze) }
     @ReactMethod fun load(q:String,filtered:Boolean,activeOnly:Boolean,offset:Int,p:Promise) {
         val events=Inbox.rows("""
             SELECT data FROM history

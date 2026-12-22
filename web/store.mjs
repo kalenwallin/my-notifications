@@ -16,6 +16,9 @@ db.exec(
 );
 // Notifications dismissed on the Mac. sent means the phone confirmed it handled the request.
 db.exec("CREATE TABLE IF NOT EXISTS dismissals(id TEXT PRIMARY KEY,sent INTEGER DEFAULT 0)");
+// snooze means a rule may snooze the notification if it is ongoing.
+if (!db.prepare("SELECT 1 FROM pragma_table_info('dismissals') WHERE name='snooze'").get())
+  db.exec("ALTER TABLE dismissals ADD COLUMN snooze INTEGER DEFAULT 0");
 db.exec(`CREATE TEMP VIEW history AS
  SELECT * FROM events WHERE id NOT IN (
    SELECT id FROM (
@@ -48,12 +51,14 @@ const listAlerts = db.prepare(
 // Everything the Mac should currently show: unfiltered, still on the phone and not dismissed here.
 export const alerts = () => listAlerts.all().map((x) => JSON.parse(x.data));
 const addDismissal = db.prepare(
-  `INSERT OR IGNORE INTO dismissals(id) SELECT id FROM (${activeIds}) WHERE id=?`,
+  `INSERT OR IGNORE INTO dismissals(id,snooze) SELECT id,? FROM (${activeIds}) WHERE id=?`,
 );
-export const dismiss = (id) => addDismissal.run(id).changes > 0;
+export const dismiss = (id, snooze = false) => addDismissal.run(+snooze, id).changes > 0;
 const listDismissals = db.prepare("SELECT id FROM dismissals WHERE sent=0");
 export const pendingDismissals = () => listDismissals.all().map((x) => x.id);
 const markSent = db.prepare("UPDATE dismissals SET sent=1 WHERE id=?");
+const listSnoozes = db.prepare("SELECT id FROM dismissals WHERE sent=0 AND snooze=1");
+export const pendingSnoozes = () => listSnoozes.all().map((x) => x.id);
 export const confirmDismissals = (ids) => ids.forEach((id) => markSent.run(id));
 // Keep each dismissal until the phone reports the removal, so the alert cannot reappear meanwhile.
 const pruneDismissals = db.prepare(`DELETE FROM dismissals WHERE id NOT IN (${activeIds})`);

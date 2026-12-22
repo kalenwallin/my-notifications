@@ -12,6 +12,13 @@ test("notification content starts as distinct editable phrases", () => {
   assert.deepEqual(saved.words, ["Line 1\nLine 2", "More", "Another"]);
   assert.ok(!("text" in saved));
 });
+test("only drafts from an active notification remember it, and saved rules never do", () => {
+  const event = { id: "e", pkg: "sample", title: "Title" };
+  const draft = newRule("r", { ...event, activeKey: "key" });
+  assert.equal(draft.source, "e");
+  assert.ok(!("source" in finishRule(draft)));
+  assert.ok(!("source" in newRule("r", event)));
+});
 test("empty fields and repeated content are omitted", () => {
   assert.deepEqual(newRule("a").words, []);
   assert.deepEqual(newRule("b", { pkg: "sample", title: "Title", body: "Title " }).words, [
