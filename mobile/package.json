@@ -16,5 +16,9 @@
   "scripts": {
     "android": "expo run:android"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "minimatch": "^11.0.8",
+    "plist": "^5.0.1"
+  }
 }
