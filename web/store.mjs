@@ -32,7 +32,10 @@ db.exec(`CREATE TEMP VIEW history AS
        AND json_extract(data,'$.channel')='CHR'
        AND json_extract(data,'$.matched') IS NULL
    ) WHERE tracked IS NULL AND nextTime-time <= 120000
- )`);
+ )
+ -- System UI posts this for the media player. Android never shows it as a notification.
+ AND NOT (json_extract(data,'$.pkg') IS 'com.android.systemui'
+   AND json_extract(data,'$.channel') IS 'MediaOngoingActivity')`);
 export const rules = () =>
   db
     .prepare("SELECT data FROM rules ORDER BY rowid DESC")

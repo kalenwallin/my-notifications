@@ -86,6 +86,23 @@ test("sync retries, toggles, rollback and deletion", async (t) => {
     ["live"],
   );
 
+  const media = { pkg: "com.android.systemui", channel: "MediaOngoingActivity", time: 250000 };
+  update({
+    events: [
+      { ...media, id: "media", activeKey: "player" },
+      { ...media, id: "fb-media" },
+      { ...media, id: "other-app", pkg: "example.app" },
+      { ...media, id: "no-channel", channel: undefined },
+    ],
+  });
+  assert.deepEqual(
+    db
+      .prepare("select id from history where time=250000 order by id")
+      .all()
+      .map((r) => r.id),
+    ["no-channel", "other-app"],
+  );
+
   const ids = () => alerts().map((e) => e.id);
   const alert = { id: "a1", activeKey: "chat", time: 300000, alert: true };
   update({

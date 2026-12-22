@@ -33,9 +33,11 @@
 input {
   accent-color: var(--mint);
 }
+.select {
+  position: relative;
+}
 .appearance {
   margin-left: auto;
-  position: relative;
   font-size: 14px;
   font-weight: 600;
 }
@@ -43,17 +45,18 @@ input {
   font-size: inherit;
 }
 .chevron {
+  margin-left: auto;
   transition: transform 0.15s;
 }
 [aria-expanded="true"] > .chevron {
   transform: rotate(180deg);
 }
-.appearance ul {
+.select ul {
   position: absolute;
   z-index: 1;
   top: calc(100% + 8px);
   right: 0;
-  min-width: 170px;
+  min-width: max(100%, 170px);
   margin: 0;
   padding: 6px;
   list-style: none;
@@ -62,7 +65,7 @@ input {
   border-radius: 16px;
   box-shadow: 0 12px 32px #07122240;
 }
-.appearance li {
+.select li {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -70,11 +73,11 @@ input {
   border-radius: 10px;
   cursor: pointer;
 }
-.appearance li.highlighted {
+.select li.highlighted {
   background: var(--soft);
 }
-.appearance li[aria-selected="true"],
-.appearance li[aria-selected="true"] svg {
+.select li[aria-selected="true"],
+.select li[aria-selected="true"] svg {
   color: var(--mint);
 }
 .check {
@@ -139,7 +142,6 @@ span {
 }
 button,
 input,
-select,
 textarea {
   font: inherit;
   border: none;
@@ -289,8 +291,19 @@ form {
 form section {
   margin: 6px 0;
 }
-form :is(input, select, textarea) {
+form :is(input, textarea, .select button) {
   background: var(--paper);
+}
+/* The dialog clips its content, and only the space above is always tall enough. */
+form .select ul {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+form .select button {
+  width: 100%;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
 }
 pre {
   overflow: auto;

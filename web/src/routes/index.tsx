@@ -1,7 +1,7 @@
 import prism from "../prism.svg?inline";
 import { newRule, finishRule } from "../../../mobile/ruleDraft";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useId, useState, useRef } from "react";
 import {
   Check,
   ChevronDown,
@@ -40,43 +40,50 @@ function Picture({ id, className }: { id?: string; className: string }) {
     />
   );
 }
-const themes = [
+type Option = { value: string; label: string; Icon?: typeof Monitor };
+const themes: Option[] = [
   { value: "system", label: "System", Icon: Monitor },
   { value: "light", label: "Light", Icon: Sun },
   { value: "dark", label: "Dark", Icon: Moon },
 ];
-function ThemePicker() {
-  const [theme, setTheme] = useState("system"),
-    [open, setOpen] = useState(false),
+const modes: Option[] = [
+  { value: "any", label: "Any phrase" },
+  { value: "all", label: "All phrases" },
+  { value: "none", label: "None of these phrases" },
+  { value: "app", label: "Entire app" },
+];
+function Select(props: {
+  label: string;
+  className?: string;
+  options: Option[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { options } = props;
+  const [open, setOpen] = useState(false),
     [active, setActive] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    setTheme(document.documentElement.dataset.theme || "system");
-  }, []);
+  const id = useId();
   const selected = Math.max(
     0,
-    themes.findIndex((t) => t.value === theme),
+    options.findIndex((o) => o.value === props.value),
   );
-  const { Icon, label } = themes[selected];
+  const { Icon, label } = options[selected];
   function show() {
     setActive(selected);
     setOpen(true);
   }
   function choose(index: number) {
-    const { value } = themes[index];
-    setTheme(value);
     setOpen(false);
-    document.documentElement.dataset.theme = value;
-    try {
-      localStorage.setItem("appearance", value);
-    } catch {
-      /* Storage may be disabled. */
-    }
+    props.onChange(options[index].value);
   }
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const last = themes.length - 1;
-    const typed = themes.findIndex((t) => t.label[0].toLowerCase() === e.key.toLowerCase());
+    const last = options.length - 1;
+    // Repeating a letter moves through the options that start with it.
+    const typed = options
+      .map((_, i) => (active + 1 + i) % options.length)
+      .find((i) => options[i].label[0].toLowerCase() === e.key.toLowerCase());
     if (!open) {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       show();
@@ -86,22 +93,22 @@ function ThemePicker() {
     else if (e.key === "End") setActive(last);
     else if (e.key === "Enter" || e.key === " ") choose(active);
     else if (e.key === "Escape") setOpen(false);
-    else if (typed >= 0) setActive(typed);
+    else if (typed !== undefined) setActive(typed);
     else return;
     e.preventDefault();
   }
   return (
     // Focus stays on the trigger, so a press inside must not blur it.
-    <div className="appearance" onMouseDown={(e) => e.preventDefault()}>
+    <div className={"select " + (props.className ?? "")} onMouseDown={(e) => e.preventDefault()}>
       <button
         ref={trigger}
         type="button"
         role="combobox"
-        aria-label="Appearance"
+        aria-label={props.label}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-controls="appearance-list"
-        aria-activedescendant={open ? "appearance-" + themes[active].value : undefined}
+        aria-controls={id}
+        aria-activedescendant={open ? id + active : undefined}
         onClick={() => {
           trigger.current?.focus();
           if (open) setOpen(false);
@@ -110,28 +117,51 @@ function ThemePicker() {
         onKeyDown={onKeyDown}
         onBlur={() => setOpen(false)}
       >
-        <Icon size={18} aria-hidden="true" />
+        {Icon && <Icon size={18} aria-hidden="true" />}
         {label}
         <ChevronDown className="chevron" size={16} aria-hidden="true" />
       </button>
-      <ul id="appearance-list" role="listbox" aria-label="Appearance" hidden={!open}>
-        {themes.map(({ value, label, Icon }, i) => (
+      <ul id={id} role="listbox" aria-label={props.label} hidden={!open}>
+        {options.map(({ value, label, Icon }, i) => (
           <li
             key={value}
-            id={"appearance-" + value}
+            id={id + i}
             role="option"
             aria-selected={i === selected}
             className={i === active ? "highlighted" : ""}
             onMouseMove={() => setActive(i)}
             onClick={() => choose(i)}
           >
-            <Icon size={18} aria-hidden="true" />
+            {Icon && <Icon size={18} aria-hidden="true" />}
             {label}
             {i === selected && <Check className="check" size={16} aria-hidden="true" />}
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+function ThemePicker() {
+  const [theme, setTheme] = useState("system");
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme || "system");
+  }, []);
+  return (
+    <Select
+      label="Appearance"
+      className="appearance"
+      options={themes}
+      value={theme}
+      onChange={(value) => {
+        setTheme(value);
+        document.documentElement.dataset.theme = value;
+        try {
+          localStorage.setItem("appearance", value);
+        } catch {
+          /* Storage may be disabled. */
+        }
+      }}
+    />
   );
 }
 function Dashboard() {
@@ -348,15 +378,12 @@ function Dashboard() {
             ) : (
               <>
                 Match
-                <select
+                <Select
+                  label="Match"
+                  options={modes}
                   value={draft.mode}
-                  onChange={(e) => edit({ ...draft, mode: e.target.value })}
-                >
-                  <option value="any">Any phrase</option>
-                  <option value="all">All phrases</option>
-                  <option value="none">None of these phrases</option>
-                  <option value="app">Entire app</option>
-                </select>
+                  onChange={(mode) => edit({ ...draft, mode })}
+                />
                 {draft.mode !== "app" &&
                   draft.words.map((word: string, i: number) => (
                     <div className="phrase" key={i}>
