@@ -180,7 +180,7 @@ function Screen() {
   }
   function save(r: any, source?: string) {
     api.save(JSON.stringify(r));
-    if (source) api.dismiss(source, !!r.ongoing);
+    if (source) api.dismiss(source, !!r.ongoing, r.id);
     edit(null);
     load();
   }

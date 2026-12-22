@@ -84,6 +84,12 @@ object Inbox {
             arrayOf(event.getString("id"),event.getLong("time"),event.toString()))
     }
 
+    /** Records the rule that is about to dismiss an active notification. Archiving keeps it. */
+    fun match(id:String, rule:String) {
+        val event=event(id) ?: return
+        if(event.has("activeKey")) store(event.put("matched",rule))
+    }
+
     fun archive(event:JSONObject) {
         event.remove("activeKey")
         event.put("ended",System.currentTimeMillis())
@@ -142,11 +148,13 @@ object Inbox {
             val ids=result.getJSONArray("ids")
             val snooze=result.optJSONArray("snooze") ?: JSONArray()
             val snoozed=(0 until snooze.length()).map { snooze.getString(it) }
+            // Rules that caused a dismissal, by notification ID. Older servers leave this out.
+            val rules=result.optJSONObject("rules") ?: JSONObject()
             done=JSONArray()
             // Android may have reconnected the listener during the wait. Unconfirmed IDs are sent again.
             val listener=Listener.live ?: continue
             for(i in 0 until ids.length()) {
-                listener.dismiss(ids.getString(i),ids.getString(i) in snoozed)
+                listener.dismiss(ids.getString(i),ids.getString(i) in snoozed,rules.optString(ids.getString(i)))
                 done.put(ids.getString(i))
             }
         } catch(e:Exception) {
@@ -224,13 +232,17 @@ class Listener: NotificationListenerService() {
     /**
      * Removes a notification that was dismissed on the Mac or that a new rule is based on.
      * A newer message under its key stays. Android only lets ongoing ones be snoozed.
+     * rule is the new rule's ID, or empty for a plain dismissal.
      */
-    fun dismiss(id:String, snooze:Boolean) {
+    fun dismiss(id:String, snooze:Boolean, rule:String) {
         val key=Inbox.event(id)?.optString("activeKey").orEmpty()
         val active=activeNotifications.orEmpty()
         val target=active.find { it.key==key } ?: return
+        if(target.isOngoing && !snooze) return
+        // Queued before the removal, which the same worker archives.
+        if(rule.isNotEmpty()) worker.execute { Inbox.match(id,rule) }
         if(target.isOngoing) {
-            if(snooze) snoozeNotification(key, 86400000L)
+            snoozeNotification(key, 86400000L)
             return
         }
         cancelNotification(key)
@@ -352,7 +364,7 @@ class InboxModule(val c:ReactApplicationContext):ReactContextBaseJavaModule(c) {
     @ReactMethod fun access() { c.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     @ReactMethod fun sync() { Inbox.refresh() }
     @ReactMethod fun save(data:String) { Inbox.save(JSONObject(data)) }
-    @ReactMethod fun dismiss(id:String,snooze:Boolean) { Listener.live?.dismiss(id,snooze) }
+    @ReactMethod fun dismiss(id:String,snooze:Boolean,rule:String) { Listener.live?.dismiss(id,snooze,rule) }
     @ReactMethod fun load(q:String,filtered:Boolean,activeOnly:Boolean,offset:Int,p:Promise) {
         val events=Inbox.rows("""
             SELECT data FROM history

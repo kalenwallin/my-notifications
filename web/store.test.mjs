@@ -18,6 +18,7 @@ test("sync retries, toggles, rollback and deletion", async (t) => {
     dismiss,
     pendingDismissals,
     pendingSnoozes,
+    pendingRules,
     confirmDismissals,
   } = await import("./store.mjs");
   assert.equal(dir, join(temp, ".my-notifications"));
@@ -103,10 +104,13 @@ test("sync retries, toggles, rollback and deletion", async (t) => {
   assert.deepEqual(ids(), []);
   assert.deepEqual(pendingDismissals(), ["a1"]);
   assert.deepEqual(pendingSnoozes(), []);
-  assert.equal(dismiss("quiet", true), true);
+  assert.deepEqual(pendingRules(), {});
+  assert.equal(dismiss("quiet", true, "new-rule"), true);
+  assert.deepEqual(pendingRules(), { quiet: "new-rule" });
   assert.deepEqual(pendingSnoozes(), ["quiet"]);
   confirmDismissals(["quiet"]);
   assert.deepEqual(pendingSnoozes(), []);
+  assert.deepEqual(pendingRules(), {});
   // A newer message under the same key still alerts. Confirming never revives the old one.
   update({ events: [{ ...alert, id: "a2" }] });
   confirmDismissals(["a1"]);

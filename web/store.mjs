@@ -19,6 +19,9 @@ db.exec("CREATE TABLE IF NOT EXISTS dismissals(id TEXT PRIMARY KEY,sent INTEGER 
 // snooze means a rule may snooze the notification if it is ongoing.
 if (!db.prepare("SELECT 1 FROM pragma_table_info('dismissals') WHERE name='snooze'").get())
   db.exec("ALTER TABLE dismissals ADD COLUMN snooze INTEGER DEFAULT 0");
+// rule is the new rule that caused the dismissal, so the phone can mark the notification as matched.
+if (!db.prepare("SELECT 1 FROM pragma_table_info('dismissals') WHERE name='rule'").get())
+  db.exec("ALTER TABLE dismissals ADD COLUMN rule TEXT");
 db.exec(`CREATE TEMP VIEW history AS
  SELECT * FROM events WHERE id NOT IN (
    SELECT id FROM (
@@ -51,14 +54,17 @@ const listAlerts = db.prepare(
 // Everything the Mac should currently show: unfiltered, still on the phone and not dismissed here.
 export const alerts = () => listAlerts.all().map((x) => JSON.parse(x.data));
 const addDismissal = db.prepare(
-  `INSERT OR IGNORE INTO dismissals(id,snooze) SELECT id,? FROM (${activeIds}) WHERE id=?`,
+  `INSERT OR IGNORE INTO dismissals(id,snooze,rule) SELECT id,?,? FROM (${activeIds}) WHERE id=?`,
 );
-export const dismiss = (id, snooze = false) => addDismissal.run(+snooze, id).changes > 0;
+export const dismiss = (id, snooze = false, rule = null) =>
+  addDismissal.run(+snooze, rule, id).changes > 0;
 const listDismissals = db.prepare("SELECT id FROM dismissals WHERE sent=0");
 export const pendingDismissals = () => listDismissals.all().map((x) => x.id);
 const markSent = db.prepare("UPDATE dismissals SET sent=1 WHERE id=?");
 const listSnoozes = db.prepare("SELECT id FROM dismissals WHERE sent=0 AND snooze=1");
 export const pendingSnoozes = () => listSnoozes.all().map((x) => x.id);
+const listRules = db.prepare("SELECT id,rule FROM dismissals WHERE sent=0 AND rule IS NOT NULL");
+export const pendingRules = () => Object.fromEntries(listRules.all().map((x) => [x.id, x.rule]));
 export const confirmDismissals = (ids) => ids.forEach((id) => markSent.run(id));
 // Keep each dismissal until the phone reports the removal, so the alert cannot reappear meanwhile.
 const pruneDismissals = db.prepare(`DELETE FROM dismissals WHERE id NOT IN (${activeIds})`);

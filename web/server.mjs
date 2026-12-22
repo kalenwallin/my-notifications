@@ -11,6 +11,7 @@ import {
   dismiss,
   pendingDismissals,
   pendingSnoozes,
+  pendingRules,
   confirmDismissals,
 } from "./store.mjs";
 import { EventEmitter } from "node:events";
@@ -26,8 +27,8 @@ function alertsChanged() {
   version++;
   signals.emit("alerts");
 }
-function dismissOnPhone(id, snooze) {
-  if (!dismiss(id, snooze)) return;
+function dismissOnPhone(id, snooze, rule) {
+  if (!dismiss(id, snooze, rule)) return;
   signals.emit("dismissals");
   alertsChanged();
 }
@@ -76,7 +77,13 @@ function serve(host, port, mobile) {
         confirmDismissals((await readJson(req)).done ?? []);
         if (!pendingDismissals().length) await wait("dismissals", res);
         res.setHeader("Content-Type", "application/json");
-        res.end(JSON.stringify({ ids: pendingDismissals(), snooze: pendingSnoozes() }));
+        res.end(
+          JSON.stringify({
+            ids: pendingDismissals(),
+            snooze: pendingSnoozes(),
+            rules: pendingRules(),
+          }),
+        );
         return;
       }
       if (post && !mobile && url.pathname === "/alerts") {
@@ -95,7 +102,8 @@ function serve(host, port, mobile) {
         update(input);
         if (input.events?.length) alertsChanged();
         // Set when a new rule is based on an active notification.
-        if (!mobile && input.dismiss) dismissOnPhone(input.dismiss.id, !!input.dismiss.snooze);
+        if (!mobile && input.dismiss)
+          dismissOnPhone(input.dismiss.id, !!input.dismiss.snooze, input.changes?.[0]?.id);
         res.setHeader("Content-Type", "application/json");
         if (mobile) {
           lastSync = Date.now();
