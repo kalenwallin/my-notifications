@@ -19,6 +19,11 @@ test("only drafts from an active notification remember it, and saved rules never
   assert.ok(!("source" in finishRule(draft)));
   assert.ok(!("source" in newRule("r", event)));
 });
+test("rules from ongoing notifications snooze them by default", () => {
+  const event = { id: "e", pkg: "sample", title: "Charging" };
+  assert.equal(finishRule(newRule("r", { ...event, ongoing: true })).ongoing, true);
+  assert.ok(!("ongoing" in newRule("r", event)));
+});
 test("empty fields and repeated content are omitted", () => {
   assert.deepEqual(newRule("a").words, []);
   assert.deepEqual(newRule("b", { pkg: "sample", title: "Title", body: "Title " }).words, [

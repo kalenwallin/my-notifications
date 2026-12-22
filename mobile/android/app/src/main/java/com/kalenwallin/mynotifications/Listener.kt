@@ -261,6 +261,7 @@ class Listener: NotificationListenerService() {
             .put("body",fields["android.bigText"].orEmpty().ifBlank { fields["android.text"].orEmpty() })
             .put("channel",n.channelId)
         event.put("activeKey",s.key).put("tracked",true)
+        if(s.isOngoing) event.put("ongoing",true)
         // Copy images before a rule dismisses the notification and revokes access to them.
         Images.saveAppIcon(this,pkg)
         event.put("avatar",Images.avatar(this,n)).put("image",Images.picture(this,n))
