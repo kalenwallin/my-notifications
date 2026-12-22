@@ -17,7 +17,7 @@ Filter Android notifications on your phone and search your history on a Mac. Cre
 
 History pins active notifications first. Select **Active** to see only the latest known notification shade contents. The Mac shows the last synced state. When the listener reconnects, it reconciles the Android snapshot without replaying dismissal rules. Removed notifications remain searchable in history.
 
-Repeated posts with the same Android key and content share an entry while active. Changed messages retain their own history. Samsung charging countdowns update in place. For older builds without notification keys, the list groups consecutive unmatched Samsung charging updates within two minutes of each other. Original rows and FilterBox imports remain intact.
+Repeated posts with the same Android key and content share an entry while active. Changed messages retain their own history. Samsung charging countdowns update in place. For older builds without notification keys, the list groups consecutive unmatched Samsung charging updates within two minutes of each other. Gmail also posts a group header that copies a lone email, so the list shows only one of the two. Original rows and FilterBox imports remain intact.
 
 ## Mac notifications
 

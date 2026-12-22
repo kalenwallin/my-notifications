@@ -103,6 +103,53 @@ test("sync retries, toggles, rollback and deletion", async (t) => {
     ["no-channel", "other-app"],
   );
 
+  const mail = {
+    pkg: "com.google.android.gm",
+    channel: "mail",
+    title: "Sender",
+    body: "Hello",
+    tracked: true,
+  };
+  update({
+    events: [
+      { ...mail, id: "header", time: 260000, activeKey: "0" },
+      { ...mail, id: "email", time: 260010, activeKey: "1", alert: true },
+      { ...mail, id: "header-again", time: 268000, activeKey: "0" },
+      // Separate emails with the same content both alert.
+      { ...mail, id: "email-2", time: 260020, activeKey: "2", alert: true },
+      { ...mail, id: "other-account", time: 260010, channel: "mail2" },
+      { ...mail, id: "ended", time: 270000, ended: 271000, title: "Old", alert: true },
+      { ...mail, id: "later", time: 275000, title: "Old" },
+      { ...mail, id: "matched-1", time: 280000, title: "Spam", matched: "r" },
+      { ...mail, id: "matched-2", time: 280005, title: "Spam", matched: "r" },
+      { ...mail, id: "fb-mail-1", time: 285000, title: "Import" },
+      { ...mail, id: "fb-mail-2", time: 285000, title: "Import" },
+      { ...mail, id: "app-1", time: 290000, pkg: "example.app" },
+      { ...mail, id: "app-2", time: 290000, pkg: "example.app" },
+    ],
+  });
+  assert.deepEqual(
+    db
+      .prepare("select id from history where time between 260000 and 290000 order by time,id")
+      .all()
+      .map((r) => r.id),
+    [
+      "email",
+      "other-account",
+      "email-2",
+      "ended",
+      "later",
+      "matched-2",
+      "fb-mail-2",
+      "app-1",
+      "app-2",
+    ],
+  );
+
+  update({
+    events: ["email", "email-2"].map((id) => ({ ...mail, id, time: 260010, ended: 300000 })),
+  });
+
   const ids = () => alerts().map((e) => e.id);
   const alert = { id: "a1", activeKey: "chat", time: 300000, alert: true };
   update({

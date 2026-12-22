@@ -56,7 +56,29 @@ object Inbox {
  )
  -- System UI posts this for the media player. Android never shows it as a notification.
  AND NOT (json_extract(data,'$.pkg') IS 'com.android.systemui'
-   AND json_extract(data,'$.channel') IS 'MediaOngoingActivity')""")
+   AND json_extract(data,'$.channel') IS 'MediaOngoingActivity')
+ AND id NOT IN (
+   -- Gmail's group header copies its only email. Keep the email, which is the one that alerts.
+   SELECT id FROM (
+     SELECT id,time,alert,rank,
+            max(rank) OVER (PARTITION BY title,body,channel ORDER BY time
+              RANGE BETWEEN 1000 PRECEDING AND 1000 FOLLOWING) AS best,
+            -- The header can copy an older email again once the others are gone.
+            max(CASE WHEN alert THEN ended END) OVER (PARTITION BY title,body,channel ORDER BY time) AS shownUntil
+     FROM (
+       SELECT id,time,
+              json_extract(data,'$.title') AS title,
+              json_extract(data,'$.body') AS body,
+              json_extract(data,'$.channel') AS channel,
+              json_extract(data,'$.alert') IS NOT NULL AS alert,
+              CASE WHEN json_extract(data,'$.activeKey') IS NULL
+                THEN coalesce(json_extract(data,'$.ended'),time) ELSE 9e15 END AS ended,
+              (json_extract(data,'$.alert') IS NOT NULL)||(json_extract(data,'$.activeKey') IS NOT NULL)
+                ||(json_extract(data,'$.matched') IS NOT NULL)||id AS rank
+       FROM events WHERE json_extract(data,'$.pkg')='com.google.android.gm'
+     )
+   ) WHERE NOT alert AND (rank<best OR time<=shownUntil)
+ )""")
         worker.scheduleWithFixedDelay({ sync() },0,30,TimeUnit.SECONDS)
         Thread({ watchDismissals() },"dismissals").apply { isDaemon=true }.start()
     }
