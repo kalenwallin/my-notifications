@@ -1,6 +1,10 @@
+![MyNotifications cover art](.github/readme/cover.png)
+
 # MyNotifications
 
 Filter Android notifications on your phone and search your history on a Mac. Create, edit, pause or delete rules on either device. The phone syncs directly with the Mac over Tailscale.
+
+![MyNotifications screenshots](.github/readme/screenshots.png)
 
 ## How it works
 
