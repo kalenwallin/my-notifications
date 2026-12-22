@@ -35,22 +35,50 @@ input {
 }
 .appearance {
   margin-left: auto;
-  display: flex;
-  align-items: center;
   position: relative;
-}
-.appearance svg {
-  position: absolute;
-  left: 12px;
-  pointer-events: none;
-}
-.appearance select {
-  padding-left: 38px;
-  cursor: pointer;
-  background: var(--soft);
-  color: var(--sky);
   font-size: 14px;
   font-weight: 600;
+}
+.appearance button {
+  font-size: inherit;
+}
+.chevron {
+  transition: transform 0.15s;
+}
+[aria-expanded="true"] > .chevron {
+  transform: rotate(180deg);
+}
+.appearance ul {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 170px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px #07122240;
+}
+.appearance li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.appearance li.highlighted {
+  background: var(--soft);
+}
+.appearance li[aria-selected="true"],
+.appearance li[aria-selected="true"] svg {
+  color: var(--mint);
+}
+.check {
+  margin-left: auto;
 }
 * {
   box-sizing: border-box;

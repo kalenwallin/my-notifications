@@ -2,7 +2,19 @@ import prism from "../prism.svg?inline";
 import { newRule, finishRule } from "../../../mobile/ruleDraft";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, useRef } from "react";
-import { Monitor, Moon, Sun, Plus, Search, History, ListFilter, Smartphone, X } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Monitor,
+  Moon,
+  Sun,
+  Plus,
+  Search,
+  History,
+  ListFilter,
+  Smartphone,
+  X,
+} from "lucide-react";
 export const Route = createFileRoute("/")({ component: Dashboard });
 function AppIcon({ app, pkg }: { app?: string; pkg?: string }) {
   const [missing, setMissing] = useState(false);
@@ -28,6 +40,100 @@ function Picture({ id, className }: { id?: string; className: string }) {
     />
   );
 }
+const themes = [
+  { value: "system", label: "System", Icon: Monitor },
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+];
+function ThemePicker() {
+  const [theme, setTheme] = useState("system"),
+    [open, setOpen] = useState(false),
+    [active, setActive] = useState(0);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme || "system");
+  }, []);
+  const selected = Math.max(
+    0,
+    themes.findIndex((t) => t.value === theme),
+  );
+  const { Icon, label } = themes[selected];
+  function show() {
+    setActive(selected);
+    setOpen(true);
+  }
+  function choose(index: number) {
+    const { value } = themes[index];
+    setTheme(value);
+    setOpen(false);
+    document.documentElement.dataset.theme = value;
+    try {
+      localStorage.setItem("appearance", value);
+    } catch {
+      /* Storage may be disabled. */
+    }
+  }
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const last = themes.length - 1;
+    const typed = themes.findIndex((t) => t.label[0].toLowerCase() === e.key.toLowerCase());
+    if (!open) {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      show();
+    } else if (e.key === "ArrowDown") setActive(Math.min(active + 1, last));
+    else if (e.key === "ArrowUp") setActive(Math.max(active - 1, 0));
+    else if (e.key === "Home") setActive(0);
+    else if (e.key === "End") setActive(last);
+    else if (e.key === "Enter" || e.key === " ") choose(active);
+    else if (e.key === "Escape") setOpen(false);
+    else if (typed >= 0) setActive(typed);
+    else return;
+    e.preventDefault();
+  }
+  return (
+    // Focus stays on the trigger, so a press inside must not blur it.
+    <div className="appearance" onMouseDown={(e) => e.preventDefault()}>
+      <button
+        ref={trigger}
+        type="button"
+        role="combobox"
+        aria-label="Appearance"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls="appearance-list"
+        aria-activedescendant={open ? "appearance-" + themes[active].value : undefined}
+        onClick={() => {
+          trigger.current?.focus();
+          if (open) setOpen(false);
+          else show();
+        }}
+        onKeyDown={onKeyDown}
+        onBlur={() => setOpen(false)}
+      >
+        <Icon size={18} aria-hidden="true" />
+        {label}
+        <ChevronDown className="chevron" size={16} aria-hidden="true" />
+      </button>
+      <ul id="appearance-list" role="listbox" aria-label="Appearance" hidden={!open}>
+        {themes.map(({ value, label, Icon }, i) => (
+          <li
+            key={value}
+            id={"appearance-" + value}
+            role="option"
+            aria-selected={i === selected}
+            className={i === active ? "highlighted" : ""}
+            onMouseMove={() => setActive(i)}
+            onClick={() => choose(i)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            {label}
+            {i === selected && <Check className="check" size={16} aria-hidden="true" />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 function Dashboard() {
   const [data, set] = useState<any>({ rules: [], events: [] }),
     [rules, tab] = useState(false),
@@ -37,11 +143,6 @@ function Dashboard() {
     [activeOnly, setActiveOnly] = useState(false),
     [draft, edit] = useState<any>(),
     [error, fail] = useState(false);
-  const [theme, setTheme] = useState("system");
-  useEffect(() => {
-    setTheme(document.documentElement.dataset.theme || "system");
-  }, []);
-  const Icon = theme === "system" ? Monitor : theme === "dark" ? Moon : Sun;
   const seq = useRef(0);
   async function load(changes: any[] = [], dismiss?: { id: string; snooze: boolean }) {
     const id = ++seq.current;
@@ -108,27 +209,7 @@ function Dashboard() {
             {label}
           </button>
         ))}
-        <div className="appearance">
-          <Icon size={18} aria-hidden="true" />
-          <select
-            aria-label="Appearance"
-            value={theme}
-            onChange={(e) => {
-              const value = e.target.value;
-              setTheme(value);
-              document.documentElement.dataset.theme = value;
-              try {
-                localStorage.setItem("appearance", value);
-              } catch {
-                /* Storage may be disabled. */
-              }
-            }}
-          >
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </div>
+        <ThemePicker />
       </nav>
       <section>
         <div>
