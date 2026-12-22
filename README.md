@@ -41,6 +41,10 @@ adb shell dumpsys deviceidle whitelist +com.kalenwallin.mynotifications
 
 History shows each app's icon plus the avatar, album art or picture attached to a notification. The phone copies images when a notification arrives because Android removes them with it. App icons also apply to older entries while the app remains installed. Older pictures cannot be recovered. Copies are WebP files of at most 1024 pixels, kept in app-private storage on Android and in ~/.my-notifications/images on the Mac.
 
+## Google backup
+
+Android backs up rules and history to the phone's Google account about once a day. This needs backup turned on in Android settings and a screen lock, which encrypts the backup. Android allows 5 MB per app, so only the newest images that fit are included. If the history alone outgrows that, the oldest part is left out. The Mac keeps everything. To back up now, run `adb shell bmgr backupnow com.kalenwallin.mynotifications`. Android restores the backup when the app is installed again with the same signing key.
+
 ## Set up one phone and one Mac
 
 Use Node 24, npm, Android SDK 36, JDK 17, ADB and Tailscale on both devices. Run from the project root.

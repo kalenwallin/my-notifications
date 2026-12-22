@@ -4,7 +4,7 @@
     "slug": "my-notifications",
     "android": {
       "package": "com.kalenwallin.mynotifications",
-      "allowBackup": false
+      "allowBackup": true
     },
     "plugins": [
       [
