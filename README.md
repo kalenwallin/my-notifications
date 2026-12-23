@@ -10,7 +10,7 @@ Filter Android notifications on your phone and search your history on a Mac. Cre
 
 - The Expo app uses an Android NotificationListenerService and SQLite. Filtering continues offline. This requires a native build, so Expo Go cannot run it.
 - Choose an entire app, any phrase, all phrases or none of the phrases. Start from a history entry to fill in its Android package and use the title and message as separate editable phrases. Remove either phrase with ×. A new rule matches any phrase by default. If that notification is still active, saving the rule dismisses it and marks it as matched. Normal notifications are dismissed after posting and may still make a sound. Android does not let apps dismiss ongoing notifications, so rules can snooze them for 24 hours instead. This is on by default for rules created from an ongoing notification.
-- The TanStack Start dashboard and Node server use a local SQLite database. The dashboard listens on http://127.0.0.1:3019. The sync endpoint listens on the Mac's Tailscale IPv4 address at port 3018 and checks the phone's Tailscale IP and a bearer token. Tailscale provides transport encryption.
+- The TanStack Start dashboard and Node server use a local SQLite database. The dashboard listens on http://127.0.0.1:3019. The sync endpoint listens on the Mac's Tailscale IPv4 address at port 3028 and checks the phone's Tailscale IP and a bearer token. Tailscale provides transport encryption.
 - While Android keeps the process running, the phone polls about every 30 seconds. New alerts and removals sync immediately. Pending phone changes take precedence on reconnect. Use Sync for an immediate refresh. Device sleep and battery restrictions can delay updates.
 
 ## Active notifications
