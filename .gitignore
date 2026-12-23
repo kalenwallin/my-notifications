@@ -11,3 +11,4 @@ dist/
 *.csv
 pair.json
 .DS_Store
+mac/signing.local

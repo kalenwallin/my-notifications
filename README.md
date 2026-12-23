@@ -31,7 +31,7 @@ Ongoing notifications such as media, downloads and calls in progress stay on the
 mac/build.sh
 ```
 
-This needs Xcode. It installs to /Applications, opens at login and asks for notification permission on first launch. It signs with your Apple Development certificate if there is one. For notifications that stay on screen until dismissed, choose the persistent alert style in its notification settings.
+This needs Xcode. It installs to /Applications, opens at login and asks for notification permission on first launch. It signs with your Apple Development certificate if there is one. If you have several, put `SIGN_IDENTITY=<hash>` in `mac/signing.local`. For notifications that stay on screen until dismissed, choose the persistent alert style in its notification settings.
 
 Exempt the Android app from battery optimization so alerts arrive while the phone sleeps. Use its battery settings, or run the following.
 
