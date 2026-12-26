@@ -13,6 +13,10 @@ Filter Android notifications on your phone and search your history on a Mac. Cre
 - The TanStack Start dashboard and Node server use a local SQLite database. The dashboard listens on http://127.0.0.1:3019. The sync endpoint listens on the Mac's Tailscale IPv4 address at port 3028 and checks the phone's Tailscale IP and a bearer token. Tailscale provides transport encryption.
 - While Android keeps the process running, the phone polls about every 30 seconds. New alerts and removals sync immediately. Pending phone changes take precedence on reconnect. Use Sync for an immediate refresh. Device sleep and battery restrictions can delay updates.
 
+If the dashboard says **Check Tailscale on this Mac**, the Mac lacks its paired address or the sync port is unavailable. Run `tailscale status` even if macOS shows a connected VPN. USB alone does not carry sync traffic.
+
+On Macs with the standalone Tailscale app, run `touch ~/.my-notifications/recover-tailscale` to enable startup recovery. If the sync address is still unavailable after ten seconds, the server checks once for a connected macOS Tailscale VPN with a stopped backend and the paired IP. Only then does it run `tailscale up` with existing preferences. Remove that file to disable recovery.
+
 ## Active notifications
 
 History pins active notifications first. Select **Active** to see only the latest known notification shade contents. The Mac shows the last synced state. When the listener reconnects, it reconciles the Android snapshot without replaying dismissal rules. Removed notifications remain searchable in history.
@@ -85,4 +89,4 @@ The importer targets single-app dismissal rules with no schedule or delay. It su
 
 Notification text may contain sensitive information. History is stored in app-private storage on Android and under ~/.my-notifications on the Mac. Both databases retain history until removed. Other local processes on the Mac can access the loopback dashboard. Do not expose it through a proxy.
 
-Run the database tests with `node --test web/store.test.mjs`.
+Run the database tests with `node --test web/*.test.mjs`.

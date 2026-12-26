@@ -219,9 +219,11 @@ function Dashboard() {
         </b>
         <small>
           <Smartphone size={16} />
-          {data.lastSync
-            ? "Phone synced " + new Date(data.lastSync).toLocaleTimeString()
-            : "Waiting for phone"}
+          {data.macOffline
+            ? "Check Tailscale on this Mac"
+            : data.lastSync
+              ? "Phone synced " + new Date(data.lastSync).toLocaleTimeString()
+              : "Waiting for phone"}
         </small>
       </header>
       <nav>

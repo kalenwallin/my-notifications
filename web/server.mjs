@@ -1,3 +1,4 @@
+import { hasAddress, recoverTunnel } from "./tailscale.mjs";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
@@ -131,6 +132,7 @@ function serve(host, port, mobile) {
               rules: rules(),
               events: rows.map((x) => JSON.parse(x.data)),
               lastSync,
+              macOffline: !phoneServer.listening || !hasAddress(pair.host),
               total: count(),
             }),
           );
@@ -173,11 +175,22 @@ function serve(host, port, mobile) {
     }
   });
   // At login this can start before Tailscale has assigned the Mac's address.
+  let attempts = 0;
   server.on("error", (error) => {
     if (error.code !== "EADDRNOTAVAIL") throw error;
+    // Give normal startup ten seconds, then check once. Never fight later disconnects.
+    if (mobile && ++attempts === 3 && process.platform === "darwin" &&
+        existsSync(dir + "/recover-tailscale")) {
+      recoverTunnel(host)
+        .then((started) => {
+          if (started) console.info("Restarted stopped Tailscale backend for phone sync");
+        })
+        .catch(() => console.warn("Could not recover Tailscale. Still waiting for the Mac address."));
+    }
     setTimeout(() => server.listen(port, host), 5000);
   });
   server.listen(port, host);
+  return server;
 }
 serve("127.0.0.1", 3019, false);
-serve(pair.host, 3028, true);
+const phoneServer = serve(pair.host, 3028, true);
