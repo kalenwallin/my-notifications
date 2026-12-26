@@ -6,9 +6,13 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.provider.Settings
 import android.util.Base64
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
+import android.os.Build
+import android.util.LruCache
 import com.facebook.react.*
 import com.facebook.react.bridge.*
 import com.facebook.react.uimanager.ViewManager
@@ -234,6 +238,27 @@ class Listener: NotificationListenerService() {
         private val worker = Executors.newSingleThreadExecutor()
         @Volatile var live: Listener? = null
             private set
+        // Android cannot save these to disk. They work after a notification is gone, until this process ends.
+        private val taps = LruCache<String,PendingIntent>(200)
+
+        /** Does what tapping the notification does. Returns false if that is no longer possible. */
+        fun open(c:Context, id:String):Boolean {
+            val tap=taps.get(id) ?: return false
+            val options=ActivityOptions.makeBasic()
+            // Android 14 needs the sender to allow the other app to come to the front.
+            if(Build.VERSION.SDK_INT>=34) options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            try { tap.send(c,0,null,null,null,null,options.toBundle()) }
+            catch(e:PendingIntent.CanceledException) { taps.remove(id); return false }
+            live?.opened(id)
+            return true
+        }
+    }
+
+    /** Android leaves it to whoever sends the tap to clear notifications that ask for it. */
+    private fun opened(id:String) {
+        val key=Inbox.event(id)?.optString("activeKey").orEmpty()
+        val target=activeNotifications.orEmpty().find { it.key==key } ?: return
+        if(target.notification.flags and Notification.FLAG_AUTO_CANCEL != 0) dismiss(id,false,"")
     }
 
     override fun onListenerConnected() {
@@ -315,11 +340,13 @@ class Listener: NotificationListenerService() {
                 for(k in listOf("avatar","image"))
                     if(!event.has(k) && previous.has(k)) event.put(k,previous.getString(k))
                 if(unchanged && !applyRules) {
+                    n.contentIntent?.let { taps.put(event.getString("id"),it) }
                     if(!same(previous,event)) Inbox.store(event)
                     return
                 }
             } else Inbox.archive(previous)
         }
+        n.contentIntent?.let { taps.put(event.getString("id"),it) }
         if (applyRules) {
             applyFilters(s,event,text,fields)
             if(event.getString("id")!=previous?.getString("id") && alerts(s)) {
@@ -390,6 +417,15 @@ class InboxModule(val c:ReactApplicationContext):ReactContextBaseJavaModule(c) {
     @ReactMethod fun sync() { Inbox.refresh() }
     @ReactMethod fun save(data:String) { Inbox.save(JSONObject(data)) }
     @ReactMethod fun dismiss(id:String,snooze:Boolean,rule:String) { Listener.live?.dismiss(id,snooze,rule) }
+    /** Opens what the notification links to, or its app when that link is gone. Resolves false if neither works. */
+    @ReactMethod fun open(id:String,p:Promise) {
+        p.resolve(runCatching {
+            Listener.open(c,id) || Inbox.event(id)?.optString("pkg")?.let(c.packageManager::getLaunchIntentForPackage)?.let {
+                c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } ?: false
+        }.getOrDefault(false))
+    }
     @ReactMethod fun load(q:String,filtered:Boolean,activeOnly:Boolean,offset:Int,p:Promise) {
         val events=Inbox.rows("""
             SELECT data FROM history

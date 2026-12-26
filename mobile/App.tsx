@@ -187,6 +187,10 @@ function Screen() {
   function create(source?: Parameters<typeof newRule>[1]) {
     edit(newRule("phone-" + Date.now(), source));
   }
+  async function open(r: any) {
+    if (!(await api.open(r.id))) Alert.alert("Can't open " + (r.app || r.pkg));
+    load();
+  }
   function changePhrase(index: number, value?: string) {
     const words = [...draft.words];
     if (value === undefined) words.splice(index, 1);
@@ -303,7 +307,11 @@ function Screen() {
                   : Alert.alert(
                       r.title,
                       [r.body, r.pkg, r.channel, r.reason].filter(Boolean).join("\n\n"),
-                      [{ text: "Close" }, { text: "Create rule", onPress: () => create(r) }],
+                      [
+                        { text: "Create rule", onPress: () => create(r) },
+                        { text: "Close" },
+                        { text: "Open", onPress: () => open(r) },
+                      ],
                     )
               }
               style={{ backgroundColor: surface, borderRadius: 17, padding: 15, marginBottom: 9 }}

@@ -19,6 +19,8 @@ History pins active notifications first. Select **Active** to see only the lates
 
 Repeated posts with the same Android key and content share an entry while active. Changed messages retain their own history. Samsung charging countdowns update in place. For older builds without notification keys, the list groups consecutive unmatched Samsung charging updates within two minutes of each other. Gmail also posts a group header that copies a lone email, so the list shows only one of the two. Original rows and FilterBox imports remain intact.
 
+Tap a notification in the Android app and choose **Open** to go where the original would have taken you, even if it was dismissed. Android only lets the app keep these links in memory, so it holds the most recent 200 until its process restarts. Active notifications get theirs back when the listener reconnects. For anything older, Open launches the app that sent it.
+
 ## Mac notifications
 
 MyNotifications.app sits in the menu bar and shows phone notifications in macOS once your rules have run, so filtered ones never appear. Clicking, closing or clearing one on the Mac dismisses it on the phone, and removing it on the phone removes it from the Mac. Open the dashboard from the menu bar icon. If the server or phone is unreachable, dismissals wait until it returns.
